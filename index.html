@@ -457,19 +457,31 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   // 事件ごとに最初の判決だけを数える。共有DBに届かない環境（file:// など）では初期値 prior と比べる。
   var PRIOR_WEIGHT = 3;
   var V = { db: null, uid: null };
-  function initVotes() {
-    if (!window.claude || !window.claude.use) return;
-    Promise.all([window.claude.use("db"), window.claude.use("user")]).then(function (x) {
-      if (!x[0] || !x[1]) return;
-      return x[1].id().then(function (id) { V.db = x[0]; V.uid = id || null; syncProgress(); });
-    }).catch(function () { V.db = null; });
+  // 共有データはページを開いた時点では使わない（ログインしていない人に、サインインのお知らせが出てしまうため）。
+  // 価値観の事件の集計や記録の控えが本当に必要になったときに、初めてつなぐ。
+  var dbReady = null;
+  function ensureDb() {
+    if (dbReady) return dbReady;
+    if (!window.claude || !window.claude.use) return (dbReady = Promise.resolve(null));
+    dbReady = Promise.all([window.claude.use("db"), window.claude.use("user")]).then(function (x) {
+      if (!x[0] || !x[1]) return null;
+      return x[1].id().then(function (id) {
+        V.db = x[0]; V.uid = id || null;
+        try { syncProgress(); } catch (e) {} // 記録の控えで失敗しても、集計は続ける
+        return V.db;
+      });
+    }).catch(function () { V.db = null; return null; });
+    return dbReady;
   }
   function withTimeout(p, ms) {
     return Promise.race([p, new Promise(function (_, rej) { setTimeout(function () { rej({ code: "timeout" }); }, ms); })]);
   }
   function fetchVotes() {
-    if (!V.db) return Promise.resolve(null);
-    return withTimeout(V.db.collection("votes").get(), 10000).then(function (snap) {
+    return withTimeout(ensureDb(), 12000).then(function (db) {
+      if (!db) return null;
+      return withTimeout(db.collection("votes").get(), 10000);
+    }).then(function (snap) {
+      if (!snap) return null;
       return snap.docs.map(function (d) { var b = d.data() || {}; return { id: d.id, v: (b.v && typeof b.v === "object") ? b.v : {} }; });
     }).catch(function () { return null; });
   }
@@ -534,6 +546,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 
   function finish(r) {
     var c = cur();
+    ensureDb();
     S.result = r;
     saveBest(c.id, { score: r.score, rank: r.rank });
     markJudged(c.id);
@@ -964,7 +977,6 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     if (data && data.screen) S = validState(data) || S;
     else { var saved = validState(loadState()); if (saved) { S = saved; restored = saved.screen !== "title"; } }
     if (!S.backed) S.backed = [];
-    initVotes();
     render();
     if (restored) toast("前回の続きから再開しました");
   }
