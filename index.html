@@ -211,6 +211,91 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .bn { text-align: right; }
 .actions { display: grid; gap: 10px; }
 
+/* 証言（法廷記録の吹き出し） */
+.hint { margin: 0; font-size: 13px; color: var(--muted); background: var(--soft); border-radius: 10px; padding: 8px 12px; }
+.transcript { display: grid; gap: 14px; }
+.say { display: flex; gap: 10px; align-items: flex-start; }
+.say.girl { flex-direction: row-reverse; }
+.av { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 15px; color: var(--sheet); }
+.av.boy { background: var(--boy); } .av.girl { background: var(--girl); } .av.other { background: var(--muted); }
+.say-body { min-width: 0; max-width: 82%; display: grid; gap: 4px; }
+.say.girl .say-body { justify-items: end; }
+.say .who { font-size: 12px; color: var(--muted); }
+.say-bubble { color: var(--ink); font-weight: 400; background: var(--sheet); border: 1px solid var(--line); border-radius: 4px 16px 16px 16px; padding: 10px 14px; font-size: 15px; line-height: 1.65; }
+.say.boy .say-bubble { border-left: 3px solid var(--boy); }
+.say.girl .say-bubble { border-radius: 16px 4px 16px 16px; border-right: 3px solid var(--girl); }
+.say.small .av { width: 28px; height: 28px; font-size: 13px; }
+.say.small .say-bubble { font-size: 14px; padding: 8px 12px; }
+.say-act { display: flex; gap: 8px; align-items: center; }
+.mini { color: var(--ink); min-height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--ink); background: transparent; font-size: 13px; font-weight: 700; }
+.tag-ok { font-size: 12px; font-weight: 700; color: var(--ok); }
+
+/* 証拠カード */
+.ev-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.ev-card { text-align: left; background: var(--sheet); border: 1px solid var(--line); border-radius: 14px; padding: 8px; display: grid; gap: 6px; align-content: start; min-width: 0; }
+.ev-thumb { display: block; height: 112px; overflow: hidden; border-radius: 8px; pointer-events: none;
+  -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
+.ev-thumb .art { transform: scale(.82); transform-origin: top left; width: 122%; }
+.ev-meta { display: flex; gap: 6px; align-items: center; }
+.ev-meta .chip { font-size: 11px; padding: 1px 8px; }
+.ev-name { font-size: 13px; font-weight: 700; line-height: 1.5; }
+.ev-card .new, .who .new { color: var(--seal); font-size: 11px; font-weight: 700; margin-left: 4px; }
+.art-full { border-radius: 10px; overflow: hidden; }
+.pick-list { display: grid; gap: 8px; }
+.pick { display: grid; grid-template-columns: 76px 1fr; gap: 10px; align-items: start; }
+.pick .thumb { display: block; height: 64px; overflow: hidden; border-radius: 6px; pointer-events: none; }
+.pick .thumb .art { transform: scale(.5); transform-origin: top left; width: 200%; }
+.pick-text { display: grid; gap: 2px; min-width: 0; }
+.say-pick { grid-template-columns: 1fr; }
+.say-pick .done { color: var(--muted); }
+
+/* 証拠のビジュアル（art.js） */
+.art { font-size: 12px; line-height: 1.5; }
+.art-chat { background: var(--soft); border-radius: 10px; padding: 8px; display: grid; gap: 6px; }
+.chat-bar { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); font-weight: 700; }
+.bubble-row { display: flex; gap: 6px; align-items: flex-end; }
+.bubble-row.me { justify-content: flex-end; }
+.bubble-row .av { width: 22px; height: 22px; font-size: 11px; }
+.bubble { background: var(--sheet); border-radius: 12px; padding: 5px 10px; max-width: 80%; }
+.bubble-row.me .bubble { background: var(--ok); color: var(--sheet); }
+.art-photo { background: var(--soft); border-radius: 10px; padding: 10px; display: grid; place-items: center; }
+.polaroid { background: var(--sheet); padding: 6px 6px 4px; box-shadow: 0 1px 3px rgba(0,0,0,.18); transform: rotate(-2deg); width: 82%; max-width: 220px; display: grid; gap: 2px; color: var(--ink); }
+.polaroid svg { width: 100%; height: auto; background: var(--paper); display: block; }
+.polaroid .cap { font-size: 10px; color: var(--muted); text-align: right; }
+.art-receipt, .art-doc { background: var(--soft); border-radius: 10px; padding: 8px; display: grid; place-items: center; }
+.art-receipt .paper { width: 88%; background: var(--sheet); padding: 8px 10px 12px; display: grid; gap: 3px; border-bottom: 2px dashed var(--line); font-variant-numeric: tabular-nums; }
+.art-receipt b, .art-doc b { font-size: 11px; text-align: center; border-bottom: 1px solid var(--line); padding-bottom: 3px; }
+.r-line { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; }
+.r-line .mono { font-weight: 700; white-space: nowrap; }
+.art-doc .paper { position: relative; width: 90%; background: var(--sheet); padding: 8px 10px 14px; display: grid; gap: 3px; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+.art-doc p { margin: 0; font-size: 11px; }
+.hanko { position: absolute; right: 8px; bottom: 6px; width: 26px; height: 26px; border: 2px solid var(--seal); color: var(--seal); border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 800; transform: rotate(-10deg); opacity: .85; }
+.art-app { background: var(--soft); border-radius: 10px; padding: 8px; display: grid; place-items: center; }
+.art-app .screen { width: 88%; background: var(--sheet); border-radius: 12px; border: 1px solid var(--line); overflow: hidden; }
+.app-bar { background: var(--ink); color: var(--paper); font-size: 10px; font-weight: 700; padding: 4px 8px; }
+.app-row { font-size: 11px; padding: 5px 8px; border-top: 1px solid var(--line); }
+.app-row:first-of-type { border-top: 0; }
+
+/* ガイド */
+.help { position: absolute; right: 0; top: 0; border: 1px solid var(--line); background: var(--sheet); border-radius: 999px; min-height: 36px; padding: 0 14px; font-size: 13px; font-weight: 700; }
+.case-head { position: relative; }
+.case-head h2, .case-head > .parties:first-of-type { padding-right: 84px; }
+.demo { background: var(--soft); border-radius: 12px; padding: 16px; display: grid; place-items: center; min-height: 120px; }
+.demo-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: center; }
+.demo-sheet { width: 70%; background: var(--sheet); border-radius: 8px; padding: 12px; display: grid; gap: 8px; }
+.demo-sheet span { height: 8px; border-radius: 4px; background: var(--line); }
+.demo-sheet .short { width: 60%; }
+.demo-card { background: var(--sheet); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; display: grid; font-size: 13px; font-weight: 700; }
+.demo-card small { font-weight: 400; color: var(--muted); }
+.demo-arrow { font-size: 22px; color: var(--seal); font-weight: 700; }
+.demo-fact { border-left: 4px solid var(--ok); background: var(--sheet); padding: 8px 12px; border-radius: 6px; font-size: 13px; font-weight: 700; }
+.demo-ratio { font-family: var(--f-display); font-size: 20px; font-weight: 800; }
+.demo-seal { width: 52px; height: 52px; border: 3px solid var(--seal); color: var(--seal); border-radius: 50%; display: grid; place-items: center; font-family: var(--f-display); font-weight: 800; font-size: 22px; transform: rotate(-12deg); }
+.dots { display: flex; gap: 6px; justify-content: center; }
+.dots span { width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
+.dots span.on { background: var(--ink); }
+.guide-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
 .toast { position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 40; background: var(--ink); color: var(--paper); padding: 10px 16px; border-radius: 12px; font-size: 14px; width: max-content; max-width: calc(100% - 32px); }
 </style>
 </head>
@@ -218,6 +303,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 <div id="app" class="wrap"></div>
 <div id="layer"></div>
 <script src="cases.js"></script>
+<script src="art.js"></script>
 <script>
 (function () {
   "use strict";
@@ -301,6 +387,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     S.order = shuffle(cur().reasons.map(function (x) { return x.id; }));
     S.stage = 1; S.first = null;
     go("case");
+    if (!guideSeen()) openGuide(0);
   }
 
   // ---- みんなの判決（世論型の事件） ----
@@ -443,19 +530,74 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   }
 
   // ---- 指摘 ----
+  function art(e) { return window.EvidenceArt ? window.EvidenceArt.render(cur(), e) : '<div class="art art-app"><div class="screen"><div class="app-row">' + e.desc + "</div></div></div>"; }
+  function artLabel(e) { return window.EvidenceArt ? window.EvidenceArt.label(e) : "証拠"; }
+  function modal(label, inner) {
+    layer.innerHTML = '<div class="overlay" data-act="close"><div class="modal" role="dialog" aria-modal="true" aria-label="' + label + '">' + inner + "</div></div>";
+    var m = layer.querySelector(".modal"); if (m) m.scrollTop = 0;
+  }
+  function sayHtml(s, small) {
+    return '<div class="say ' + s.who + (small ? " small" : "") + '"><span class="av ' + s.who + '" aria-hidden="true">' + nameOf(s.who).charAt(0) + "</span>" +
+      '<div class="say-body"><span class="who">' + nameOf(s.who) + "（" + roleOf(s.who) + "）</span>" +
+      '<div class="say-bubble">' + s.text + "</div></div></div>";
+  }
+
+  // 証言から：どの証拠で指摘するか選ぶ
   function openPoint(sid) {
     var st = stmtById(sid);
     var evs = evAll().filter(evUnlocked);
-    var html = '<div class="overlay" data-act="close"><div class="modal" role="dialog" aria-modal="true" aria-label="証拠を選ぶ">' +
-      '<h3>どの証拠で指摘しますか</h3>' +
-      '<p class="quote">' + nameOf(st.who) + "「" + st.text + "」</p>" +
-      evs.map(function (e) {
+    modal("証拠を選ぶ", '<span class="label">この発言と食い違う証拠は？</span>' + sayHtml(st, true) +
+      '<div class="pick-list">' + evs.map(function (e) {
         var done = S.found.indexOf(e.id + "-" + sid) >= 0;
         return '<button class="pick" data-act="point" data-e="' + e.id + '" data-s="' + sid + '"' + (done ? " disabled" : "") + '>' +
-          "<b>" + e.name + (done ? "（指摘済み）" : "") + "</b><small>" + e.desc + "</small></button>";
-      }).join("") +
-      '<button class="btn block" data-act="close">やめる</button></div></div>';
-    layer.innerHTML = html;
+          '<span class="thumb">' + art(e) + '</span><span class="pick-text"><b>' + e.name + (done ? "（指摘済み）" : "") + "</b><small>" + e.desc + "</small></span></button>";
+      }).join("") + "</div>" +
+      '<button class="btn block" data-act="close">やめる</button>');
+  }
+
+  // 証拠カードから：拡大して見る
+  function openEvidence(eid) {
+    var e = evAll().filter(function (x) { return x.id === eid; })[0];
+    modal("証拠", '<span class="label">証拠・' + artLabel(e) + "</span><h3>" + e.name + "</h3>" +
+      '<div class="art-full">' + art(e) + "</div><p>" + e.desc + "</p>" +
+      '<button class="btn primary block" data-act="ev-point" data-e="' + e.id + '">この証拠で証言を指摘する</button>' +
+      '<button class="btn block" data-act="close">閉じる</button>');
+  }
+
+  // 証拠から：どの証言に突きつけるか選ぶ
+  function openPointFromEvidence(eid) {
+    var e = evAll().filter(function (x) { return x.id === eid; })[0];
+    modal("証言を選ぶ", '<span class="label">「' + e.name + '」と食い違う発言は？</span>' +
+      '<div class="pick-list">' + stmts().map(function (st) {
+        var done = S.found.indexOf(eid + "-" + st.id) >= 0;
+        return '<button class="pick say-pick" data-act="point" data-e="' + eid + '" data-s="' + st.id + '"' + (done ? " disabled" : "") + ">" + sayHtml(st, true) + (done ? '<small class="done">指摘済み</small>' : "") + "</button>";
+      }).join("") + "</div>" +
+      '<button class="btn block" data-act="ev-open" data-e="' + eid + '">証拠に戻る</button>');
+  }
+
+  // ---- 遊び方ガイド ----
+  var GUIDE_KEY = "kareshi-ga-warui-guide";
+  var GUIDE = [
+    { t: "事件の概要を読む", d: "まず「概要」で何が起きたかを読みます。二人の言い分がどこで食い違っているかに注目してください。",
+      demo: '<div class="demo-sheet"><span></span><span></span><span class="short"></span></div>' },
+    { t: "証言と証拠を見比べる", d: "「証言」は二人の発言、「証拠」は集まった資料です。証拠のカードは押すと拡大できます。",
+      demo: '<div class="demo-row"><div class="say boy small"><span class="av boy">彼</span><div class="say-body"><div class="say-bubble">ずっと家にいた</div></div></div>' +
+        '<div class="demo-card"><span>ICカード履歴</span><small>18:05 病院前</small></div></div>' },
+    { t: "食い違いを指摘する", d: "証言の「指摘する」から、その発言と合わない証拠を選びます。当たれば新しい事実がわかります。外すと5点減点です。",
+      demo: '<div class="demo-row"><div class="demo-card"><span>ICカード履歴</span><small>18:05 病院前</small></div><span class="demo-arrow" aria-hidden="true">→</span>' +
+        '<div class="demo-fact">家にはいなかった</div></div>' },
+    { t: "判決を言い渡す", d: "責任の割合と理由を選んで判決を出します。下の「それは彼氏が悪いね」で即決もできますが、正しいとは限りません。",
+      demo: '<div class="demo-row"><span class="demo-ratio">彼氏 3 : 彼女 7</span><span class="demo-seal" aria-hidden="true">判</span></div>' }
+  ];
+  function guideSeen() { try { return localStorage.getItem(GUIDE_KEY) === "1"; } catch (e) { return false; } }
+  function guideDone() { try { localStorage.setItem(GUIDE_KEY, "1"); } catch (e) {} closeLayer(); }
+  function openGuide(i) {
+    var g = GUIDE[i], last = i === GUIDE.length - 1;
+    modal("遊び方", '<span class="label">遊び方　' + (i + 1) + " / " + GUIDE.length + "</span><h3>" + g.t + "</h3>" +
+      '<div class="demo">' + g.demo + "</div><p>" + g.d + "</p>" +
+      '<div class="dots" aria-hidden="true">' + GUIDE.map(function (_, k) { return '<span class="' + (k === i ? "on" : "") + '"></span>'; }).join("") + "</div>" +
+      '<div class="guide-btns"><button class="btn" data-act="guide-done">' + (last ? "閉じる" : "スキップ") + "</button>" +
+      '<button class="btn primary" data-act="' + (last ? "guide-done" : "guide-next") + '" data-i="' + (i + 1) + '">' + (last ? "審理を始める" : "次へ") + "</button></div>");
   }
 
   function doPoint(eid, sid) {
@@ -516,7 +658,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   }
 
   function head(c) {
-    return '<div class="case-head"><div class="parties"><span class="label mono">' + c.no + '</span><span class="chip">' + c.tone + "</span>" + (c.opinion ? '<span class="chip">正解なし・みんなで決まる</span>' : "") + (inRetrial() ? '<span class="chip seal-chip">再審</span>' : "") + "</div><h2>" + c.title + "</h2>" +
+    return '<div class="case-head"><button class="help" data-act="guide" aria-label="遊び方を見る">遊び方</button><div class="parties"><span class="label mono">' + c.no + '</span><span class="chip">' + c.tone + "</span>" + (c.opinion ? '<span class="chip">正解なし・みんなで決まる</span>' : "") + (inRetrial() ? '<span class="chip seal-chip">再審</span>' : "") + "</div><h2>" + c.title + "</h2>" +
       '<div class="parties"><span>彼氏 <span class="boy">' + c.boy + '</span></span><span>彼女 <span class="girl">' + c.girl + "</span></span></div></div>";
   }
 
@@ -533,16 +675,22 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
         '<p class="progress">まずは「証言」と「証拠」を見比べてみましょう。証言のなかには、証拠と食い違うものがあります。</p>';
     } else if (S.tab === "stmt") {
       var baseIds = c.statements.map(function (x) { return x.id; });
-      body = stmts().map(function (s) {
+      body = '<p class="hint">発言の「指摘する」を押して、その発言と食い違う証拠を選びます。</p><div class="transcript">' + stmts().map(function (s) {
         var isNew = baseIds.indexOf(s.id) < 0;
-        return '<div class="sheet stmt ' + s.who + '-side"><span class="who"><span class="' + s.who + '">' + nameOf(s.who) + "</span>（" + roleOf(s.who) + '）' + (isNew ? '<span class="new">NEW</span>' : "") + '</span>' +
-          '<span class="text">「' + s.text + '」</span><div class="act"><button class="btn" data-act="open-point" data-s="' + s.id + '">証拠で指摘する</button></div></div>';
-      }).join("");
+        var hits = S.found.filter(function (k) { return k.split("-")[1] === s.id; }).length;
+        return '<div class="say ' + s.who + '"><span class="av ' + s.who + '" aria-hidden="true">' + nameOf(s.who).charAt(0) + "</span>" +
+          '<div class="say-body"><span class="who">' + nameOf(s.who) + "（" + roleOf(s.who) + "）" + (isNew ? '<span class="new">NEW</span>' : "") + "</span>" +
+          '<div class="say-bubble">' + s.text + "</div>" +
+          '<div class="say-act">' + (hits ? '<span class="tag-ok">食い違い ' + hits + "</span>" : "") +
+          '<button class="mini" data-act="open-point" data-s="' + s.id + '">指摘する</button></div></div></div>';
+      }).join("") + "</div>";
     } else if (S.tab === "ev") {
-      body = evs.map(function (e) {
+      body = '<p class="hint">カードを押すと拡大します。拡大した画面から、そのまま証言を指摘することもできます。</p><div class="ev-grid">' + evs.map(function (e) {
         var isNew = S.seen.indexOf(e.id) < 0;
-        return '<div class="sheet ev"><h3>' + e.name + (isNew ? '<span class="new">NEW</span>' : "") + "</h3><p>" + e.desc + "</p></div>";
-      }).join("");
+        return '<button class="ev-card" data-act="ev-open" data-e="' + e.id + '"><span class="ev-thumb">' + art(e) + "</span>" +
+          '<span class="ev-meta"><span class="chip">' + artLabel(e) + "</span>" + (isNew ? '<span class="new">NEW</span>' : "") + "</span>" +
+          '<span class="ev-name">' + e.name + "</span></button>";
+      }).join("") + "</div>";
       evs.forEach(function (e) { if (S.seen.indexOf(e.id) < 0) S.seen.push(e.id); });
     } else {
       body = S.found.length ? contras().filter(function (x) { return S.found.indexOf(cid(x)) >= 0; }).map(function (x) {
@@ -707,6 +855,11 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     else if (a === "tab") { S.tab = el.dataset.t; render(); }
     else if (a === "open-point") openPoint(el.dataset.s);
     else if (a === "point") doPoint(el.dataset.e, el.dataset.s);
+    else if (a === "ev-open") openEvidence(el.dataset.e);
+    else if (a === "ev-point") openPointFromEvidence(el.dataset.e);
+    else if (a === "guide") openGuide(0);
+    else if (a === "guide-next") openGuide(+el.dataset.i);
+    else if (a === "guide-done") guideDone();
     else if (a === "instant") judge(true);
     else if (a === "verdict") go("verdict");
     else if (a === "back-case") go("case");
