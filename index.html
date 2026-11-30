@@ -192,6 +192,11 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .ok { color: var(--ok); font-weight: 700; }
 .ng { color: var(--seal); font-weight: 700; }
 .epi { font-size: 16px; line-height: 1.9; }
+.seal-chip { background: var(--seal); color: var(--seal-ink); }
+.appeal { display: grid; gap: 6px; border-color: var(--seal); }
+.appeal p + p { margin-top: 0; }
+.plain { margin: 4px 0 0; padding-left: 1.2em; display: grid; gap: 2px; }
+.stmt .new { color: var(--seal); font-size: 12px; font-weight: 700; margin-left: 6px; }
 .poll { display: grid; gap: 6px; }
 .bar-row { display: grid; grid-template-columns: 6.5em 1fr 2.5em; align-items: center; gap: 8px; font-size: 13px; }
 .bar-row.tall { grid-template-columns: 1fr; gap: 2px; }
@@ -265,8 +270,14 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   function cur() { return CASES[S.ci]; }
   function cid(c) { return c.e + "-" + c.s; }
   function evUnlocked(ev) { return !ev.unlockBy || S.found.indexOf(ev.unlockBy) >= 0; }
-  function stmtById(id) { return cur().statements.filter(function (s) { return s.id === id; })[0]; }
-  function evById(id) { return cur().evidence.filter(function (e) { return e.id === id; })[0]; }
+  // 再審中は、元の証言・証拠・矛盾に再審で出てきたものを足して扱う
+  function inRetrial() { return S.stage === 2 && !!cur().retrial; }
+  function stmts() { var c = cur(); return inRetrial() ? c.statements.concat(c.retrial.statements || []) : c.statements; }
+  function evAll() { var c = cur(); return inRetrial() ? c.evidence.concat(c.retrial.evidence || []) : c.evidence; }
+  function contras() { var c = cur(); return inRetrial() ? c.contradictions.concat(c.retrial.contradictions || []) : c.contradictions; }
+  function reasonsNow() { var c = cur(); return (inRetrial() && c.retrial.reasons) || c.reasons; }
+  function finalTruth(c) { return c.retrial && c.retrial.genuine ? c.retrial.truth : c.truth; }
+  function stmtById(id) { return stmts().filter(function (s) { return s.id === id; })[0]; }
   function nameOf(who) { return who === "boy" ? cur().boy : cur().girl; }
   function roleOf(who) { return who === "boy" ? "彼氏" : "彼女"; }
   function ratioText(r) { return "彼氏 " + r / 10 + " : 彼女 " + (100 - r) / 10; }
@@ -288,6 +299,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     S.ci = i; S.tab = "summary"; S.found = []; S.misses = 0; S.ratio = null; S.reason = null; S.result = null;
     S.seen = cur().evidence.filter(evUnlocked).map(function (e) { return e.id; });
     S.order = shuffle(cur().reasons.map(function (x) { return x.id; }));
+    S.stage = 1; S.first = null;
     go("case");
   }
 
@@ -351,13 +363,18 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   // ---- 採点 ----
   function judge(instant) {
     var c = cur();
-    if (!c.opinion) { finish(score(c, c.truth.ratio, S.reason === c.truth.reason, instant)); return; }
+    if (!c.opinion) {
+      var v = { instant: instant, ratio: instant ? 100 : S.ratio, reason: instant ? null : S.reason };
+      if (c.retrial && S.stage !== 2) { S.first = v; go("appeal"); return; }
+      settle(v, S.stage === 2 ? "accepted" : null);
+      return;
+    }
     S.screen = "tally"; render();
     var ratio = instant ? 100 : S.ratio, why = instant ? null : S.reason;
     fetchVotes().then(function (docs) {
       var before = tally(c, docs);
       var reasonOk = !before.tops.length || before.tops.indexOf(why) >= 0;
-      var r = score(c, before.cons, reasonOk, instant);
+      var r = score(c, before.cons, reasonOk, { instant: instant, ratio: ratio, reason: why }, c.contradictions.length, 0);
       var p = docs && !instant ? saveVote(c, docs, ratio, why) : Promise.resolve(docs ? "instant" : "offline");
       return p.then(function (status) {
         r.poll = { before: before, after: docs ? tally(c, docs) : before, status: status };
@@ -374,26 +391,48 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     go("result");
   }
 
-  function score(c, target, reasonOk, instant) {
-    var total = c.contradictions.length, r;
+  // 再審請求の扱いを決めて、最終的な判決を採点する（appeal: null / "accepted" / "rejected"）
+  function settle(v, appeal) {
+    var c = cur(), T = finalTruth(c), rt = c.retrial;
+    var wrongful = !!(rt && rt.genuine && appeal === "rejected");
+    var reasonOk = !wrongful && v.reason === T.reason;
+    var total = c.contradictions.length + (appeal === "accepted" ? rt.contradictions.length : 0);
+    var bonus = 0;
+    if (rt && !rt.genuine && appeal === "rejected") bonus = 10;
+    if (rt && rt.genuine && appeal === "accepted") bonus = 10;
+    var r = score(c, T.ratio, reasonOk, v, total, bonus);
+    r.appeal = appeal; r.first = S.first; r.reasonOk = reasonOk; r.wrongful = wrongful;
+    if (wrongful) { r.ending = "wrongful"; r.rank = "冤罪"; }
+    finish(r);
+  }
+
+  function retrialStart() {
+    var c = cur();
+    S.stage = 2; S.ratio = null; S.reason = null; S.tab = "summary";
+    S.order = shuffle(reasonsNow().map(function (x) { return x.id; }));
+    go("case");
+  }
+
+  function score(c, target, reasonOk, v, total, bonus) {
+    var r, instant = v.instant;
     if (instant) {
       var right = target === 100;
       r = {
-        instant: true, ratio: 100, reason: null,
-        score: right ? 100 : 0,
+        instant: true, ratio: 100, reason: null, bonus: bonus,
+        score: right ? Math.min(100, 100 + bonus) : bonus,
         rank: right ? "即決" : "早計",
         ratioPts: right ? 40 : 0, reasonPts: right ? 40 : 0, factPts: right ? 20 : 0, penalty: 0,
         ending: "instant"
       };
     } else {
-      var diff = Math.abs(RATIOS.indexOf(S.ratio) - RATIOS.indexOf(target));
+      var diff = Math.abs(RATIOS.indexOf(v.ratio) - RATIOS.indexOf(target));
       var ratioPts = diff === 0 ? 40 : diff === 1 ? 20 : 0;
       var reasonPts = reasonOk ? 40 : 0;
       var factPts = Math.round(20 * S.found.length / total);
       var penalty = S.misses * 5;
-      var score = Math.max(0, Math.min(100, ratioPts + reasonPts + factPts - penalty));
+      var score = Math.max(0, Math.min(100, ratioPts + reasonPts + factPts - penalty + bonus));
       r = {
-        instant: false, ratio: S.ratio, reason: S.reason, score: score,
+        instant: false, ratio: v.ratio, reason: v.reason, score: score, bonus: bonus,
         rank: score >= 90 ? "S" : score >= 70 ? "A" : score >= 50 ? "B" : "C",
         ratioPts: ratioPts, reasonPts: reasonPts, factPts: factPts, penalty: penalty,
         ending: (diff === 0 && reasonPts) ? "perfect" : (diff === 0 || reasonPts) ? "good" : "bad"
@@ -406,7 +445,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   // ---- 指摘 ----
   function openPoint(sid) {
     var st = stmtById(sid);
-    var evs = cur().evidence.filter(evUnlocked);
+    var evs = evAll().filter(evUnlocked);
     var html = '<div class="overlay" data-act="close"><div class="modal" role="dialog" aria-modal="true" aria-label="証拠を選ぶ">' +
       '<h3>どの証拠で指摘しますか</h3>' +
       '<p class="quote">' + nameOf(st.who) + "「" + st.text + "」</p>" +
@@ -420,7 +459,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   }
 
   function doPoint(eid, sid) {
-    var hit = cur().contradictions.filter(function (c) { return c.e === eid && c.s === sid; })[0];
+    var hit = contras().filter(function (c) { return c.e === eid && c.s === sid; })[0];
     if (!hit) {
       S.misses++;
       closeLayer();
@@ -429,7 +468,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
       return;
     }
     S.found.push(cid(hit));
-    var added = cur().evidence.filter(function (e) { return e.unlockBy === cid(hit); });
+    var added = evAll().filter(function (e) { return e.unlockBy === cid(hit); });
     layer.innerHTML = '<div class="overlay" data-act="close"><div class="modal" role="dialog" aria-modal="true" aria-label="新事実">' +
       '<span class="label">新しい事実が判明</span><h3>証言と証拠が食い違っている</h3>' +
       '<div class="sheet fact"><p>' + hit.fact + "</p></div>" +
@@ -459,6 +498,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
       "<li>証言と食い違う証拠を見つけたら「指摘」する</li>" +
       "<li>責任の割合と理由を決めて、判決を言い渡す</li></ol>" +
       '<span class="progress">画面下の「それは彼氏が悪いね」を押すと、いつでも即決できます。正しいかどうかは別の話です。</span>' +
+      '<span class="progress">判決のあとに「再審請求」が届く事件もあります。本物のどんでん返しか、ただの悪あがきかを見極めてください。</span>' +
       '<span class="progress">「価値観」の事件には正解がありません。ほかの裁判長たちの判決の平均が、その事件の答えになります。</span></div>' +
       '<button class="btn primary block" data-act="draw">開廷する</button>' +
       '<p class="progress" style="text-align:center;margin:-16px 0 0">担当する事件は、全' + CASES.length + '件の中からランダムに割り当てられます。</p>' +
@@ -476,22 +516,26 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   }
 
   function head(c) {
-    return '<div class="case-head"><div class="parties"><span class="label mono">' + c.no + '</span><span class="chip">' + c.tone + "</span>" + (c.opinion ? '<span class="chip">正解なし・みんなで決まる</span>' : "") + "</div><h2>" + c.title + "</h2>" +
+    return '<div class="case-head"><div class="parties"><span class="label mono">' + c.no + '</span><span class="chip">' + c.tone + "</span>" + (c.opinion ? '<span class="chip">正解なし・みんなで決まる</span>' : "") + (inRetrial() ? '<span class="chip seal-chip">再審</span>' : "") + "</div><h2>" + c.title + "</h2>" +
       '<div class="parties"><span>彼氏 <span class="boy">' + c.boy + '</span></span><span>彼女 <span class="girl">' + c.girl + "</span></span></div></div>";
   }
 
   function vCase() {
     var c = cur();
-    var evs = c.evidence.filter(evUnlocked);
+    var evs = evAll().filter(evUnlocked);
     var newEv = evs.some(function (e) { return S.seen.indexOf(e.id) < 0; });
     var tabs = [["summary", "概要"], ["stmt", "証言"], ["ev", "証拠"], ["fact", "事実 " + S.found.length]];
     var body = "";
     if (S.tab === "summary") {
-      body = '<p class="progress" style="margin:0">あなたに割り当てられた事件です。</p><div class="sheet">' + c.summary.map(function (p) { return "<p>" + p + "</p>"; }).join("") + "</div>" +
+      body = inRetrial() ? appealSheet(c) + '<div class="sheet">' + c.summary.map(function (p) { return "<p>" + p + "</p>"; }).join("") + "</div>" +
+        '<p class="progress">再審では、新しい証言と証拠が加わっています（NEWの印）。元の証拠と組み合わせて指摘することもできます。</p>'
+        : '<p class="progress" style="margin:0">あなたに割り当てられた事件です。</p><div class="sheet">' + c.summary.map(function (p) { return "<p>" + p + "</p>"; }).join("") + "</div>" +
         '<p class="progress">まずは「証言」と「証拠」を見比べてみましょう。証言のなかには、証拠と食い違うものがあります。</p>';
     } else if (S.tab === "stmt") {
-      body = c.statements.map(function (s) {
-        return '<div class="sheet stmt ' + s.who + '-side"><span class="who"><span class="' + s.who + '">' + nameOf(s.who) + "</span>（" + roleOf(s.who) + '）</span>' +
+      var baseIds = c.statements.map(function (x) { return x.id; });
+      body = stmts().map(function (s) {
+        var isNew = baseIds.indexOf(s.id) < 0;
+        return '<div class="sheet stmt ' + s.who + '-side"><span class="who"><span class="' + s.who + '">' + nameOf(s.who) + "</span>（" + roleOf(s.who) + '）' + (isNew ? '<span class="new">NEW</span>' : "") + '</span>' +
           '<span class="text">「' + s.text + '」</span><div class="act"><button class="btn" data-act="open-point" data-s="' + s.id + '">証拠で指摘する</button></div></div>';
       }).join("");
     } else if (S.tab === "ev") {
@@ -501,7 +545,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
       }).join("");
       evs.forEach(function (e) { if (S.seen.indexOf(e.id) < 0) S.seen.push(e.id); });
     } else {
-      body = S.found.length ? c.contradictions.filter(function (x) { return S.found.indexOf(cid(x)) >= 0; }).map(function (x) {
+      body = S.found.length ? contras().filter(function (x) { return S.found.indexOf(cid(x)) >= 0; }).map(function (x) {
         return '<div class="sheet fact"><p>' + x.fact + "</p></div>";
       }).join("") : '<div class="empty">まだ何もわかっていません。<br>証言を証拠で指摘すると、ここに事実が並びます。</div>';
     }
@@ -520,7 +564,8 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 
   function vVerdict() {
     var c = cur();
-    if (!S.order || S.order.length !== c.reasons.length) S.order = shuffle(c.reasons.map(function (x) { return x.id; }));
+    var rs = reasonsNow();
+    if (!S.order || S.order.length !== rs.length) S.order = shuffle(rs.map(function (x) { return x.id; }));
     var ready = S.ratio !== null && S.reason !== null;
     return head(c) +
       '<div class="panel"><div class="sheet"><span class="label">1. 責任の割合</span>' +
@@ -530,7 +575,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
       }).join("") + "</div>" +
       '<p class="ratio-read" style="margin-top:8px">' + (S.ratio === null ? "彼氏の責任を何割にするか選んでください。" : ratioText(S.ratio)) + "</p></div>" +
       '<div class="sheet"><span class="label">2. 判決の理由</span><div class="opts" role="radiogroup" aria-label="判決の理由" style="margin-top:8px">' +
-      (S.order || []).map(function (id) { return c.reasons.filter(function (x) { return x.id === id; })[0]; }).filter(Boolean).map(function (x) {
+      (S.order || []).map(function (id) { return rs.filter(function (x) { return x.id === id; })[0]; }).filter(Boolean).map(function (x) {
         return '<button class="opt" role="radio" aria-checked="' + (S.reason === x.id) + '" data-act="reason" data-r="' + x.id + '">' + x.text + "</button>";
       }).join("") + "</div></div>" +
       '<p class="progress">判明した事実 <b class="mono">' + S.found.length + "</b>件。" + (c.opinion ? "この事件に正解はありません。割合はみんなの判決の平均、理由は最も多く選ばれたものと比べて採点されます。" : "隠れた事実がまだあるかもしれません。") + "</p></div>" +
@@ -539,13 +584,47 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
       '<button class="btn primary" data-act="sentence"' + (ready ? "" : " disabled") + '>判決を言い渡す</button></div></div>';
   }
 
-  function reasonOf(c, id) { var x = c.reasons.filter(function (y) { return y.id === id; })[0]; return x ? x.text : ""; }
+  function reasonOf(list, id) { var x = list.filter(function (y) { return y.id === id; })[0]; return x ? x.text : ""; }
+  function finalReasons(c, r) { return (r.appeal === "accepted" && c.retrial.reasons) || c.reasons; }
+  function truthReasons(c) { return (c.retrial && c.retrial.genuine && c.retrial.reasons) || c.reasons; }
+
+  function appealSheet(c) {
+    var rt = c.retrial, f = S.first;
+    return '<div class="sheet appeal"><span class="label">再審請求</span>' +
+      '<p>判決から3日後、<span class="' + rt.by + '">' + nameOf(rt.by) + "</span>さん（" + roleOf(rt.by) + "）から再審請求が届きました。</p>" +
+      '<p class="quote">「' + rt.claim + "」</p>" +
+      '<p class="progress">原判決：' + (f.instant ? "それは彼氏が悪いね（即決）" : ratioText(f.ratio)) + "</p></div>";
+  }
+
+  function vAppeal() {
+    var c = cur(), f = S.first, rt = c.retrial;
+    return head(c) + '<div class="panel">' + appealSheet(c) +
+      '<div class="sheet"><span class="label">新たに提出された証拠</span><ul class="plain">' +
+      rt.evidence.filter(function (e) { return !e.unlockBy; }).map(function (e) { return "<li>" + e.name + "</li>"; }).join("") + "</ul>" +
+      '<p class="progress">再審を開くと、新しい証言と証拠を審理して判決を出し直せます。根拠のない請求を見抜いて棄却するのも、裁判長の仕事です。</p></div>' +
+      '<article class="judgment" aria-label="原判決"><div class="doc-title">原判決</div>' +
+      '<div class="label mono" style="text-align:center">' + c.no + "　" + c.title + "</div>" +
+      '<div class="sec"><h4>主文</h4><p class="main">' + mainText(f.ratio) + "</p></div>" +
+      '<div class="sec"><h4>理由</h4><p>' + (f.instant ? "それは彼氏が悪いね。" : reasonOf(c.reasons, f.reason) + "と認められる。") + "</p></div>" +
+      '<div class="stamp" aria-hidden="true">判</div></article></div>' +
+      '<div class="bar"><div class="bar-inner">' +
+      '<button class="btn" data-act="appeal-reject">請求を棄却する</button>' +
+      '<button class="btn primary" data-act="appeal-accept">再審を開く</button></div></div>';
+  }
+
+  var APPEAL_NOTE = {
+    "true-accepted": '<span class="ok">この再審請求は本物でした。再審を開いた判断は正しい（+10）</span>',
+    "true-rejected": '<span class="ng">この再審請求は本物でした。棄却したため、冤罪のまま事件は閉じられました</span>',
+    "false-accepted": '<span class="ng">この再審請求には根拠がありませんでした</span>',
+    "false-rejected": '<span class="ok">この再審請求には根拠がありませんでした。見抜いて棄却した判断は正しい（+10）</span>'
+  };
 
   function vTruth(c, r) {
-    var t = c.truth;
-    return '<div class="sheet"><span class="label">真相</span><p style="margin-top:4px"><b>' + ratioText(t.ratio) + "</b>　" + reasonOf(c, t.reason) + "</p><p>" + t.explain + "</p>" +
+    var t = finalTruth(c);
+    return '<div class="sheet"><span class="label">真相</span><p style="margin-top:4px"><b>' + ratioText(t.ratio) + "</b>　" + reasonOf(truthReasons(c), t.reason) + "</p><p>" + t.explain + "</p>" +
+      (r.appeal ? '<p class="verdict-note">' + APPEAL_NOTE[c.retrial.genuine + "-" + r.appeal] + "</p>" : "") +
       '<p class="verdict-note">' + (r.ratio === t.ratio ? '<span class="ok">割合は真相どおり</span>' : '<span class="ng">割合は真相と違う</span>') +
-      (r.instant ? "" : "　" + (r.reason === t.reason ? '<span class="ok">理由も正しい</span>' : '<span class="ng">理由は違う</span>')) + "</p></div>";
+      (r.instant ? "" : "　" + (r.reasonOk ? '<span class="ok">理由も正しい</span>' : '<span class="ng">理由は違う</span>')) + "</p></div>";
   }
 
   var STATUS_NOTE = {
@@ -582,23 +661,27 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 
   function vResult() {
     var c = cur(), r = S.result;
-    var reasonText = r.instant ? "それは彼氏が悪いね。" : reasonOf(c, r.reason) + "と認められる。";
+    var reasonText = r.instant ? "それは彼氏が悪いね。" : reasonOf(r.appeal === "rejected" ? c.reasons : finalReasons(c, r), r.reason) + "と認められる。";
+    var epi = (c.retrial && c.retrial.genuine ? c.retrial.epilogue : c.epilogue)[r.ending];
+    var appealLine = r.appeal === "accepted" ? '<div class="label" style="text-align:center">原判決：' + (r.first.instant ? "即決" : ratioText(r.first.ratio)) + "　→　再審</div>"
+      : r.appeal === "rejected" ? '<div class="label" style="text-align:center">再審請求：棄却</div>' : "";
     var lines = r.instant ? "" :
       '<div class="line"><span>' + (c.opinion ? "割合（みんなの判決との差）" : "責任の割合") + '</span><span>' + r.ratioPts + " / 40</span></div>" +
       '<div class="line"><span>判決の理由</span><span>' + r.reasonPts + " / 40</span></div>" +
       '<div class="line"><span>判明した事実</span><span>' + r.factPts + " / 20</span></div>" +
-      '<div class="line"><span>的外れな指摘</span><span>−' + r.penalty + "</span></div>";
+      '<div class="line"><span>的外れな指摘</span><span>−' + r.penalty + "</span></div>" +
+      (r.bonus ? '<div class="line"><span>再審請求の見極め</span><span>+' + r.bonus + "</span></div>" : "");
     return '<div class="panel">' +
-      '<article class="judgment" aria-label="判決書"><div class="doc-title">判決</div>' +
-      '<div class="label mono" style="text-align:center">' + c.no + "　" + c.title + "</div>" +
+      '<article class="judgment" aria-label="判決書"><div class="doc-title">' + (r.appeal === "accepted" ? "再審判決" : "判決") + "</div>" +
+      '<div class="label mono" style="text-align:center">' + c.no + "　" + c.title + "</div>" + appealLine +
       '<div class="sec"><h4>主文</h4><p class="main">' + mainText(r.ratio) + "</p></div>" +
       '<div class="sec"><h4>理由</h4><p>' + reasonText + "</p></div>" +
       '<div class="stamp" aria-hidden="true">判</div></article>' +
       (c.opinion ? vPoll(c, r) : vTruth(c, r)) +
       '<div class="sheet score"><span class="big">' + r.rank + "</span>" +
-      (r.instant ? '<div class="line"><span>' + (r.score ? (c.opinion ? "みんなの判決も彼氏10割でした" : "即決が正解の事件でした") : (c.opinion ? "みんなの判決とは違う即決でした" : "即決して、真相を見逃しました")) + "</span><span>" + r.score + "点</span></div>"
+      (r.instant ? '<div class="line"><span>' + (r.wrongful ? "即決のまま再審請求を棄却しました" : r.score >= 100 ? (c.opinion ? "みんなの判決も彼氏10割でした" : "即決が正解の事件でした") : (c.opinion ? "みんなの判決とは違う即決でした" : "即決して、真相を見逃しました")) + "</span><span>" + r.score + "点</span></div>"
         : lines) + "</div>" +
-      '<div class="sheet"><span class="label">その後の二人</span><p class="epi" style="margin-top:4px">' + c.epilogue[r.ending] + "</p></div>" +
+      '<div class="sheet"><span class="label">その後の二人</span><p class="epi" style="margin-top:4px">' + epi + "</p></div>" +
       '<div class="actions"><button class="btn primary block" data-act="draw">次の事件を担当する</button>' +
       '<button class="btn block" data-act="start" data-i="' + S.ci + '">この事件をもう一度審理する</button>' +
       '<button class="btn block" data-act="title">法廷を出る</button></div></div>';
@@ -609,7 +692,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   }
 
   function render() {
-    var v = { title: vTitle, "case": vCase, verdict: vVerdict, result: vResult, tally: vTally }[S.screen];
+    var v = { title: vTitle, "case": vCase, verdict: vVerdict, result: vResult, tally: vTally, appeal: vAppeal }[S.screen];
     app.innerHTML = v();
   }
 
@@ -630,6 +713,8 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     else if (a === "ratio") { S.ratio = +el.dataset.r; render(); }
     else if (a === "reason") { S.reason = el.dataset.r; render(); }
     else if (a === "sentence") judge(false);
+    else if (a === "appeal-accept") retrialStart();
+    else if (a === "appeal-reject") settle(S.first, "rejected");
   });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeLayer(); });
 
