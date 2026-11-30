@@ -1,0 +1,653 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>それは彼氏が悪いね</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="カップルの痴話事件を裁判長として審理し、判決を下す推理ゲーム">
+<meta name="theme-color" content="#EEF0F4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#11141B" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="彼氏が悪いね">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@600;800&family=Zen+Kaku+Gothic+New:wght@400;700&display=swap">
+<style>
+/* Layout: 1カラムの「法廷の書類」。上に事件番号ヘッダー、下に判決ボタンの固定バー */
+:root {
+  --paper: #EEF0F4;
+  --sheet: #FFFFFF;
+  --ink: #1C2233;
+  --muted: #5B6377;
+  --line: #D8DCE6;
+  --seal: #C3303B;
+  --seal-ink: #FFFFFF;
+  --boy: #2C6AA8;
+  --girl: #B8436F;
+  --ok: #2B7F50;
+  --soft: #E3E7EF;
+  --f-display: "Shippori Mincho B1", "Hiragino Mincho ProN", "Yu Mincho", serif;
+  --f-body: "Zen Kaku Gothic New", "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #11141B; --sheet: #1A1E28; --ink: #E6E8EF; --muted: #9AA2B5; --line: #2C3242;
+    --seal: #E2545D; --seal-ink: #1A0B0D; --boy: #74A9DF; --girl: #E485AB; --ok: #5DC08B; --soft: #232838;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #11141B; --sheet: #1A1E28; --ink: #E6E8EF; --muted: #9AA2B5; --line: #2C3242;
+  --seal: #E2545D; --seal-ink: #1A0B0D; --boy: #74A9DF; --girl: #E485AB; --ok: #5DC08B; --soft: #232838;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0; background: var(--paper); color: var(--ink);
+  font-family: var(--f-body); font-size: 16px; line-height: 1.75;
+  -webkit-text-size-adjust: 100%;
+}
+button { font: inherit; color: inherit; cursor: pointer; }
+button:focus-visible { outline: 3px solid var(--boy); outline-offset: 2px; }
+.wrap {
+  max-width: 640px; margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 20px 140px;
+}
+h1, h2, h3 { font-family: var(--f-display); text-wrap: balance; margin: 0; font-weight: 800; }
+.label { font-size: 12px; letter-spacing: .12em; color: var(--muted); }
+.mono { font-variant-numeric: tabular-nums; }
+
+/* ボタン */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 48px; padding: 0 20px; border-radius: 12px; border: 1px solid var(--line);
+  background: var(--sheet); font-weight: 700;
+}
+.btn.primary { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.btn.seal { background: var(--seal); color: var(--seal-ink); border-color: var(--seal); }
+.btn:disabled { opacity: .4; cursor: not-allowed; }
+.btn.block { width: 100%; }
+.link { background: none; border: 0; padding: 8px 0; color: var(--muted); font-size: 14px; }
+
+/* タイトル */
+.title-screen { display: grid; gap: 28px; padding-top: 8vh; }
+.title-screen .court { font-family: var(--f-display); font-size: 15px; letter-spacing: .3em; color: var(--muted); }
+.title-screen h1 { font-size: clamp(40px, 12vw, 64px); line-height: 1.2; }
+.title-screen h1 span { color: var(--seal); }
+.rules { background: var(--sheet); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; display: grid; gap: 10px; font-size: 15px; }
+.rules ol { margin: 0; padding-left: 1.3em; display: grid; gap: 6px; }
+.record { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.record li { display: flex; justify-content: space-between; gap: 12px; border-top: 1px solid var(--line); padding-top: 4px; }
+
+.chip { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 10px; border-radius: 999px; background: var(--soft); color: var(--muted); letter-spacing: .05em; }
+.rank { font-family: var(--f-display); font-weight: 800; font-size: 18px; color: var(--seal); }
+
+/* 事件画面ヘッダー */
+.case-head { display: grid; gap: 2px; margin-bottom: 14px; }
+.case-head h2 { font-size: 26px; }
+.parties { display: flex; gap: 16px; font-size: 14px; color: var(--muted); flex-wrap: wrap; }
+.boy { color: var(--boy); font-weight: 700; }
+.girl { color: var(--girl); font-weight: 700; }
+
+.tabs {
+  position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5;
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
+  background: var(--paper); padding-block: 8px;
+}
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--paper); }
+.tab {
+  min-height: 44px; border-radius: 10px; border: 1px solid transparent; background: transparent;
+  font-size: 14px; font-weight: 700; color: var(--muted); position: relative;
+}
+.tab[aria-selected="true"] { background: var(--sheet); border-color: var(--line); color: var(--ink); }
+.tab .dot { position: absolute; top: 6px; right: 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--seal); }
+
+.panel { display: grid; gap: 12px; margin-top: 8px; }
+.sheet { background: var(--sheet); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; }
+.sheet p { margin: 0; }
+.sheet p + p { margin-top: 10px; }
+.progress { font-size: 14px; color: var(--muted); }
+.progress b { color: var(--ink); }
+
+.stmt { display: grid; gap: 10px; }
+.stmt .who { font-size: 13px; }
+.stmt .text { font-size: 16px; }
+.stmt .act { display: flex; justify-content: flex-end; }
+.stmt .act .btn { min-height: 40px; font-size: 14px; padding: 0 14px; }
+.stmt.boy-side { border-left: 4px solid var(--boy); }
+.stmt.girl-side { border-left: 4px solid var(--girl); }
+
+.ev { display: grid; gap: 6px; }
+.ev h3 { font-family: var(--f-body); font-size: 15px; font-weight: 700; }
+.ev .new { color: var(--seal); font-size: 12px; font-weight: 700; margin-left: 6px; }
+.fact { display: grid; gap: 4px; border-left: 4px solid var(--ok); }
+.empty { color: var(--muted); font-size: 15px; text-align: center; padding: 24px 8px; }
+
+/* 下部の固定バー */
+.bar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+  background: var(--paper); border-top: 1px solid var(--line);
+  padding-top: 10px;
+  padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.bar-inner { max-width: 640px; margin: 0 auto; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.bar .btn { min-height: 52px; font-size: 15px; padding: 0 10px; }
+
+/* ボトムシート・モーダル */
+.overlay { position: fixed; inset: 0; z-index: 30; background: rgba(10, 12, 20, .45); display: flex; align-items: flex-end; justify-content: center; }
+.modal {
+  width: 100%; max-width: 640px; max-height: 85%; overflow-y: auto;
+  background: var(--sheet); border-radius: 18px 18px 0 0;
+  padding: 20px max(18px, env(safe-area-inset-right, 0px)) calc(20px + env(safe-area-inset-bottom, 0px)) max(18px, env(safe-area-inset-left, 0px));
+  display: grid; gap: 12px;
+}
+.modal h3 { font-size: 20px; }
+.pick { text-align: left; width: 100%; border: 1px solid var(--line); background: var(--paper); border-radius: 12px; padding: 12px 14px; display: grid; gap: 2px; }
+.pick small { color: var(--muted); font-size: 13px; line-height: 1.6; }
+.pick:disabled { opacity: .45; }
+.quote { font-size: 14px; color: var(--muted); border-left: 3px solid var(--line); padding-left: 10px; }
+
+/* 判決入力 */
+.opts { display: grid; gap: 8px; }
+.ratio-opts { grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.opt {
+  border: 1px solid var(--line); background: var(--sheet); border-radius: 12px;
+  padding: 10px 12px; text-align: left; min-height: 48px;
+}
+.ratio-opts .opt { text-align: center; padding: 10px 2px; display: grid; gap: 2px; }
+.ratio-opts .opt b { font-family: var(--f-display); font-size: 20px; }
+.ratio-opts .opt small { font-size: 11px; color: var(--muted); }
+.opt[aria-checked="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); background: var(--soft); }
+.ratio-read { font-size: 15px; }
+
+/* 判決書 */
+.judgment { position: relative; background: var(--sheet); border: 1px solid var(--line); border-radius: 4px; padding: 28px 22px 104px; display: grid; gap: 16px; overflow: hidden; }
+.judgment .doc-title { font-family: var(--f-display); font-size: 26px; text-align: center; letter-spacing: .5em; padding-left: .5em; }
+.judgment .sec { display: grid; gap: 4px; }
+.judgment .sec h4 { margin: 0; font-family: var(--f-display); font-size: 16px; }
+.judgment .main { font-family: var(--f-display); font-size: 19px; line-height: 1.7; }
+.stamp {
+  position: absolute; right: 18px; bottom: 16px; width: 76px; height: 76px; border-radius: 50%;
+  border: 3px solid var(--seal); color: var(--seal); display: grid; place-items: center;
+  font-family: var(--f-display); font-weight: 800; font-size: 30px; transform: rotate(-12deg); opacity: .9;
+  animation: stamp .45s cubic-bezier(.2, 1.6, .4, 1) both .25s;
+}
+@keyframes stamp { from { transform: rotate(-12deg) scale(2.2); opacity: 0; } to { transform: rotate(-12deg) scale(1); opacity: .9; } }
+@media (prefers-reduced-motion: reduce) { .stamp { animation: none; } }
+
+.score { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; align-items: center; }
+.score .big { grid-row: span 4; font-family: var(--f-display); font-size: 64px; line-height: 1; color: var(--seal); padding-right: 8px; }
+.score .line { display: flex; justify-content: space-between; font-size: 14px; gap: 12px; }
+.score .line span:last-child { font-variant-numeric: tabular-nums; font-weight: 700; }
+.verdict-note { font-size: 15px; }
+.ok { color: var(--ok); font-weight: 700; }
+.ng { color: var(--seal); font-weight: 700; }
+.epi { font-size: 16px; line-height: 1.9; }
+.poll { display: grid; gap: 6px; }
+.bar-row { display: grid; grid-template-columns: 6.5em 1fr 2.5em; align-items: center; gap: 8px; font-size: 13px; }
+.bar-row.tall { grid-template-columns: 1fr; gap: 2px; }
+.bar-row.tall .track { grid-column: 1; }
+.bar-row.tall .bn { display: none; }
+.bar-row .bl { min-width: 0; }
+.bar-row em { font-style: normal; font-size: 11px; font-weight: 700; color: var(--ok); margin-left: 6px; }
+.track { height: 10px; border-radius: 5px; background: var(--soft); overflow: hidden; }
+.fill { display: block; height: 100%; background: var(--muted); border-radius: 5px; min-width: 2px; }
+.bar-row.mine .fill { background: var(--seal); }
+.bar-row.mine .bl { font-weight: 700; }
+.bn { text-align: right; }
+.actions { display: grid; gap: 10px; }
+
+.toast { position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 40; background: var(--ink); color: var(--paper); padding: 10px 16px; border-radius: 12px; font-size: 14px; width: max-content; max-width: calc(100% - 32px); }
+</style>
+</head>
+<body>
+<div id="app" class="wrap"></div>
+<div id="layer"></div>
+<script src="cases.js"></script>
+<script>
+(function () {
+  "use strict";
+  var CASES = window.CASES || [];
+  var RATIOS = [100, 70, 50, 30, 0];
+  var STORE = "kareshi-ga-warui-best";
+  var DECK = "kareshi-ga-warui-deck";
+  var MISS_LINES = [
+    "……裁判長、その証拠はこの証言と関係ないのでは。",
+    "傍聴席がざわついている。",
+    "二人とも、きょとんとしている。",
+    "書記官がそっと首をかしげた。"
+  ];
+
+  var app = document.getElementById("app");
+  var layer = document.getElementById("layer");
+  var S = { screen: "title", ci: 0, tab: "summary", found: [], misses: 0, ratio: null, reason: null, result: null, seen: [] };
+
+  function loadBest() { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch (e) { return {}; } }
+  function saveBest(id, rec) {
+    try {
+      var b = loadBest();
+      if (!b[id] || b[id].score < rec.score) { b[id] = rec; localStorage.setItem(STORE, JSON.stringify(b)); }
+    } catch (e) {}
+  }
+
+  // ---- 事件の割り当て（全件を一巡するまで同じ事件は出ない） ----
+  var memDeck = null;
+  function allIds() { return CASES.map(function (c) { return c.id; }); }
+  function loadDeck() {
+    var d = memDeck;
+    try { var raw = localStorage.getItem(DECK); if (raw) d = JSON.parse(raw); } catch (e) {}
+    var ids = allIds();
+    d = (d || []).filter(function (id) { return ids.indexOf(id) >= 0; });
+    return d.length ? d : ids;
+  }
+  function saveDeck(d) { memDeck = d; try { localStorage.setItem(DECK, JSON.stringify(d)); } catch (e) {} }
+  function drawNext() {
+    var d = loadDeck();
+    var last = S.screen !== "title" && cur() ? cur().id : null;
+    var pool = d.length > 1 ? d.filter(function (id) { return id !== last; }) : d;
+    var id = pool[Math.floor(Math.random() * pool.length)];
+    startCase(allIds().indexOf(id));
+  }
+  function markJudged(id) {
+    var d = loadDeck().filter(function (x) { return x !== id; });
+    saveDeck(d.length ? d : allIds().filter(function (x) { return x !== id; }));
+  }
+
+  function cur() { return CASES[S.ci]; }
+  function cid(c) { return c.e + "-" + c.s; }
+  function evUnlocked(ev) { return !ev.unlockBy || S.found.indexOf(ev.unlockBy) >= 0; }
+  function stmtById(id) { return cur().statements.filter(function (s) { return s.id === id; })[0]; }
+  function evById(id) { return cur().evidence.filter(function (e) { return e.id === id; })[0]; }
+  function nameOf(who) { return who === "boy" ? cur().boy : cur().girl; }
+  function roleOf(who) { return who === "boy" ? "彼氏" : "彼女"; }
+  function ratioText(r) { return "彼氏 " + r / 10 + " : 彼女 " + (100 - r) / 10; }
+  function mainText(r) {
+    if (r === 100) return "本件の責任は、すべて彼氏が負うものとする。";
+    if (r === 0) return "本件の責任は、すべて彼女が負うものとする。";
+    if (r === 50) return "本件の責任は、彼氏と彼女が等しく負うものとする。";
+    return "本件の責任は、彼氏が" + r / 10 + "割、彼女が" + (100 - r) / 10 + "割を負うものとする。";
+  }
+
+  function go(screen) { S.screen = screen; document.querySelectorAll(".toast").forEach(function (t) { t.remove(); }); render(); window.scrollTo(0, 0); }
+
+  function shuffle(a) {
+    for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; }
+    return a;
+  }
+
+  function startCase(i) {
+    S.ci = i; S.tab = "summary"; S.found = []; S.misses = 0; S.ratio = null; S.reason = null; S.result = null;
+    S.seen = cur().evidence.filter(evUnlocked).map(function (e) { return e.id; });
+    S.order = shuffle(cur().reasons.map(function (x) { return x.id; }));
+    go("case");
+  }
+
+  // ---- みんなの判決（世論型の事件） ----
+  // 票は共有DBの votes/<閲覧者id> に1人1ドキュメントで保存する: { v: { 事件id: { r: 割合, why: 理由id } } }
+  // 事件ごとに最初の判決だけを数える。共有DBに届かない環境（file:// など）では初期値 prior と比べる。
+  var PRIOR_WEIGHT = 3;
+  var V = { db: null, uid: null };
+  function initVotes() {
+    if (!window.claude || !window.claude.use) return;
+    Promise.all([window.claude.use("db"), window.claude.use("user")]).then(function (x) {
+      if (!x[0] || !x[1]) return;
+      return x[1].id().then(function (id) { V.db = x[0]; V.uid = id || null; });
+    }).catch(function () { V.db = null; });
+  }
+  function withTimeout(p, ms) {
+    return Promise.race([p, new Promise(function (_, rej) { setTimeout(function () { rej({ code: "timeout" }); }, ms); })]);
+  }
+  function fetchVotes() {
+    if (!V.db) return Promise.resolve(null);
+    return withTimeout(V.db.collection("votes").get(), 10000).then(function (snap) {
+      return snap.docs.map(function (d) { var b = d.data() || {}; return { id: d.id, v: (b.v && typeof b.v === "object") ? b.v : {} }; });
+    }).catch(function () { return null; });
+  }
+  function tally(c, docs) {
+    var counts = {}, reasons = {}, n = 0;
+    RATIOS.forEach(function (r) { counts[r] = 0; });
+    c.reasons.forEach(function (x) { reasons[x.id] = 0; });
+    (docs || []).forEach(function (d) {
+      var e = d.v[c.id];
+      if (!e || RATIOS.indexOf(e.r) < 0) return;
+      counts[e.r]++; n++;
+      if (Object.prototype.hasOwnProperty.call(reasons, e.why)) reasons[e.why]++;
+    });
+    var sum = c.opinion.prior * PRIOR_WEIGHT, w = PRIOR_WEIGHT;
+    RATIOS.forEach(function (r) { sum += r * counts[r]; w += counts[r]; });
+    var mean = sum / w;
+    var real = n ? (sum - c.opinion.prior * PRIOR_WEIGHT) / n : mean;
+    var cons = RATIOS.reduce(function (a, b) {
+      var da = Math.abs(a - mean), db = Math.abs(b - mean);
+      return db < da - 1e-9 || (Math.abs(db - da) < 1e-9 && Math.abs(b - real) < Math.abs(a - real)) ? b : a;
+    });
+    var topN = 0;
+    Object.keys(reasons).forEach(function (k) { if (reasons[k] > topN) topN = reasons[k]; });
+    var tops = topN ? Object.keys(reasons).filter(function (k) { return reasons[k] === topN; }) : [];
+    return { counts: counts, reasons: reasons, n: n, mean: mean, cons: cons, tops: tops };
+  }
+  function saveVote(c, docs, ratio, why) {
+    if (!V.db || !V.uid) return Promise.resolve("readonly");
+    var mine = docs.filter(function (d) { return d.id === V.uid; })[0];
+    if (mine && mine.v[c.id]) return Promise.resolve("already");
+    var body = {};
+    if (mine) Object.keys(mine.v).forEach(function (k) { body[k] = mine.v[k]; });
+    body[c.id] = { r: ratio, why: why };
+    return V.db.doc("votes/" + V.uid).set({ v: body }).then(function () {
+      if (mine) mine.v = body; else docs.push({ id: V.uid, v: body });
+      return "saved";
+    }).catch(function () { return "readonly"; });
+  }
+
+  // ---- 採点 ----
+  function judge(instant) {
+    var c = cur();
+    if (!c.opinion) { finish(score(c, c.truth.ratio, S.reason === c.truth.reason, instant)); return; }
+    S.screen = "tally"; render();
+    var ratio = instant ? 100 : S.ratio, why = instant ? null : S.reason;
+    fetchVotes().then(function (docs) {
+      var before = tally(c, docs);
+      var reasonOk = !before.tops.length || before.tops.indexOf(why) >= 0;
+      var r = score(c, before.cons, reasonOk, instant);
+      var p = docs && !instant ? saveVote(c, docs, ratio, why) : Promise.resolve(docs ? "instant" : "offline");
+      return p.then(function (status) {
+        r.poll = { before: before, after: docs ? tally(c, docs) : before, status: status };
+        finish(r);
+      });
+    });
+  }
+
+  function finish(r) {
+    var c = cur();
+    S.result = r;
+    saveBest(c.id, { score: r.score, rank: r.rank });
+    markJudged(c.id);
+    go("result");
+  }
+
+  function score(c, target, reasonOk, instant) {
+    var total = c.contradictions.length, r;
+    if (instant) {
+      var right = target === 100;
+      r = {
+        instant: true, ratio: 100, reason: null,
+        score: right ? 100 : 0,
+        rank: right ? "即決" : "早計",
+        ratioPts: right ? 40 : 0, reasonPts: right ? 40 : 0, factPts: right ? 20 : 0, penalty: 0,
+        ending: "instant"
+      };
+    } else {
+      var diff = Math.abs(RATIOS.indexOf(S.ratio) - RATIOS.indexOf(target));
+      var ratioPts = diff === 0 ? 40 : diff === 1 ? 20 : 0;
+      var reasonPts = reasonOk ? 40 : 0;
+      var factPts = Math.round(20 * S.found.length / total);
+      var penalty = S.misses * 5;
+      var score = Math.max(0, Math.min(100, ratioPts + reasonPts + factPts - penalty));
+      r = {
+        instant: false, ratio: S.ratio, reason: S.reason, score: score,
+        rank: score >= 90 ? "S" : score >= 70 ? "A" : score >= 50 ? "B" : "C",
+        ratioPts: ratioPts, reasonPts: reasonPts, factPts: factPts, penalty: penalty,
+        ending: (diff === 0 && reasonPts) ? "perfect" : (diff === 0 || reasonPts) ? "good" : "bad"
+      };
+    }
+    r.target = target;
+    return r;
+  }
+
+  // ---- 指摘 ----
+  function openPoint(sid) {
+    var st = stmtById(sid);
+    var evs = cur().evidence.filter(evUnlocked);
+    var html = '<div class="overlay" data-act="close"><div class="modal" role="dialog" aria-modal="true" aria-label="証拠を選ぶ">' +
+      '<h3>どの証拠で指摘しますか</h3>' +
+      '<p class="quote">' + nameOf(st.who) + "「" + st.text + "」</p>" +
+      evs.map(function (e) {
+        var done = S.found.indexOf(e.id + "-" + sid) >= 0;
+        return '<button class="pick" data-act="point" data-e="' + e.id + '" data-s="' + sid + '"' + (done ? " disabled" : "") + '>' +
+          "<b>" + e.name + (done ? "（指摘済み）" : "") + "</b><small>" + e.desc + "</small></button>";
+      }).join("") +
+      '<button class="btn block" data-act="close">やめる</button></div></div>';
+    layer.innerHTML = html;
+  }
+
+  function doPoint(eid, sid) {
+    var hit = cur().contradictions.filter(function (c) { return c.e === eid && c.s === sid; })[0];
+    if (!hit) {
+      S.misses++;
+      closeLayer();
+      toast(MISS_LINES[(S.misses - 1) % MISS_LINES.length] + "（減点 −5）");
+      render();
+      return;
+    }
+    S.found.push(cid(hit));
+    var added = cur().evidence.filter(function (e) { return e.unlockBy === cid(hit); });
+    layer.innerHTML = '<div class="overlay" data-act="close"><div class="modal" role="dialog" aria-modal="true" aria-label="新事実">' +
+      '<span class="label">新しい事実が判明</span><h3>証言と証拠が食い違っている</h3>' +
+      '<div class="sheet fact"><p>' + hit.fact + "</p></div>" +
+      (added.length ? '<p class="progress">新しい証拠が追加されました：<b>' + added.map(function (e) { return e.name; }).join("、") + "</b></p>" : "") +
+      '<button class="btn primary block" data-act="close">審理に戻る</button></div></div>';
+    render();
+  }
+
+  function closeLayer() { layer.innerHTML = ""; }
+  var toastTimer;
+  function toast(msg) {
+    var el = document.createElement("div");
+    el.className = "toast"; el.setAttribute("role", "status"); el.textContent = msg;
+    document.querySelectorAll(".toast").forEach(function (t) { t.remove(); });
+    document.body.appendChild(el);
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.remove(); }, 2600);
+  }
+
+  // ---- 画面 ----
+  function vTitle() {
+    return '<section class="title-screen">' +
+      '<div class="court">痴話事件専門 家庭法廷</div>' +
+      "<h1>それは<span>彼氏</span>が<br>悪いね</h1>" +
+      '<div class="rules"><b>あなたは裁判長です</b><ol>' +
+      "<li>二人の証言と、集まった証拠を確かめる</li>" +
+      "<li>証言と食い違う証拠を見つけたら「指摘」する</li>" +
+      "<li>責任の割合と理由を決めて、判決を言い渡す</li></ol>" +
+      '<span class="progress">画面下の「それは彼氏が悪いね」を押すと、いつでも即決できます。正しいかどうかは別の話です。</span>' +
+      '<span class="progress">「価値観」の事件には正解がありません。ほかの裁判長たちの判決の平均が、その事件の答えになります。</span></div>' +
+      '<button class="btn primary block" data-act="draw">開廷する</button>' +
+      '<p class="progress" style="text-align:center;margin:-16px 0 0">担当する事件は、全' + CASES.length + '件の中からランダムに割り当てられます。</p>' +
+      record() + '</section>';
+  }
+
+  function record() {
+    var best = loadBest();
+    var done = CASES.filter(function (c) { return best[c.id]; });
+    if (!done.length) return "";
+    return '<div class="rules"><b>これまでの審理 <span class="mono">' + done.length + " / " + CASES.length + '</span>件</b>' +
+      '<ul class="record">' + done.map(function (c) {
+        return '<li><span>' + c.title + '</span><span class="rank">' + best[c.id].rank + "</span></li>";
+      }).join("") + "</ul></div>";
+  }
+
+  function head(c) {
+    return '<div class="case-head"><div class="parties"><span class="label mono">' + c.no + '</span><span class="chip">' + c.tone + "</span>" + (c.opinion ? '<span class="chip">正解なし・みんなで決まる</span>' : "") + "</div><h2>" + c.title + "</h2>" +
+      '<div class="parties"><span>彼氏 <span class="boy">' + c.boy + '</span></span><span>彼女 <span class="girl">' + c.girl + "</span></span></div></div>";
+  }
+
+  function vCase() {
+    var c = cur();
+    var evs = c.evidence.filter(evUnlocked);
+    var newEv = evs.some(function (e) { return S.seen.indexOf(e.id) < 0; });
+    var tabs = [["summary", "概要"], ["stmt", "証言"], ["ev", "証拠"], ["fact", "事実 " + S.found.length]];
+    var body = "";
+    if (S.tab === "summary") {
+      body = '<p class="progress" style="margin:0">あなたに割り当てられた事件です。</p><div class="sheet">' + c.summary.map(function (p) { return "<p>" + p + "</p>"; }).join("") + "</div>" +
+        '<p class="progress">まずは「証言」と「証拠」を見比べてみましょう。証言のなかには、証拠と食い違うものがあります。</p>';
+    } else if (S.tab === "stmt") {
+      body = c.statements.map(function (s) {
+        return '<div class="sheet stmt ' + s.who + '-side"><span class="who"><span class="' + s.who + '">' + nameOf(s.who) + "</span>（" + roleOf(s.who) + '）</span>' +
+          '<span class="text">「' + s.text + '」</span><div class="act"><button class="btn" data-act="open-point" data-s="' + s.id + '">証拠で指摘する</button></div></div>';
+      }).join("");
+    } else if (S.tab === "ev") {
+      body = evs.map(function (e) {
+        var isNew = S.seen.indexOf(e.id) < 0;
+        return '<div class="sheet ev"><h3>' + e.name + (isNew ? '<span class="new">NEW</span>' : "") + "</h3><p>" + e.desc + "</p></div>";
+      }).join("");
+      evs.forEach(function (e) { if (S.seen.indexOf(e.id) < 0) S.seen.push(e.id); });
+    } else {
+      body = S.found.length ? c.contradictions.filter(function (x) { return S.found.indexOf(cid(x)) >= 0; }).map(function (x) {
+        return '<div class="sheet fact"><p>' + x.fact + "</p></div>";
+      }).join("") : '<div class="empty">まだ何もわかっていません。<br>証言を証拠で指摘すると、ここに事実が並びます。</div>';
+    }
+    return head(c) +
+      '<div class="tabs" role="tablist">' + tabs.map(function (t) {
+        var dot = t[0] === "ev" && newEv && S.tab !== "ev";
+        return '<button class="tab" role="tab" aria-selected="' + (S.tab === t[0]) + '" data-act="tab" data-t="' + t[0] + '">' + t[1] + (dot ? '<span class="dot" aria-label="新しい証拠"></span>' : "") + "</button>";
+      }).join("") + "</div>" +
+      '<p class="progress">判明した事実 <b class="mono">' + S.found.length + "</b>件" + (S.misses ? "　的外れな指摘 " + S.misses + "回" : "") + "</p>" +
+      '<div class="panel">' + body + "</div>" +
+      '<p><button class="link" data-act="title">法廷を出る</button></p>' +
+      '<div class="bar"><div class="bar-inner">' +
+      '<button class="btn seal" data-act="instant">それは彼氏が悪いね</button>' +
+      '<button class="btn primary" data-act="verdict">判決を考える</button></div></div>';
+  }
+
+  function vVerdict() {
+    var c = cur();
+    if (!S.order || S.order.length !== c.reasons.length) S.order = shuffle(c.reasons.map(function (x) { return x.id; }));
+    var ready = S.ratio !== null && S.reason !== null;
+    return head(c) +
+      '<div class="panel"><div class="sheet"><span class="label">1. 責任の割合</span>' +
+      '<div class="opts ratio-opts" role="radiogroup" aria-label="彼氏の責任の割合" style="margin-top:8px">' +
+      RATIOS.map(function (r) {
+        return '<button class="opt" role="radio" aria-checked="' + (S.ratio === r) + '" data-act="ratio" data-r="' + r + '"><b>' + r / 10 + "</b><small>彼氏 " + r + "%</small></button>";
+      }).join("") + "</div>" +
+      '<p class="ratio-read" style="margin-top:8px">' + (S.ratio === null ? "彼氏の責任を何割にするか選んでください。" : ratioText(S.ratio)) + "</p></div>" +
+      '<div class="sheet"><span class="label">2. 判決の理由</span><div class="opts" role="radiogroup" aria-label="判決の理由" style="margin-top:8px">' +
+      (S.order || []).map(function (id) { return c.reasons.filter(function (x) { return x.id === id; })[0]; }).filter(Boolean).map(function (x) {
+        return '<button class="opt" role="radio" aria-checked="' + (S.reason === x.id) + '" data-act="reason" data-r="' + x.id + '">' + x.text + "</button>";
+      }).join("") + "</div></div>" +
+      '<p class="progress">判明した事実 <b class="mono">' + S.found.length + "</b>件。" + (c.opinion ? "この事件に正解はありません。割合はみんなの判決の平均、理由は最も多く選ばれたものと比べて採点されます。" : "隠れた事実がまだあるかもしれません。") + "</p></div>" +
+      '<div class="bar"><div class="bar-inner">' +
+      '<button class="btn" data-act="back-case">審理に戻る</button>' +
+      '<button class="btn primary" data-act="sentence"' + (ready ? "" : " disabled") + '>判決を言い渡す</button></div></div>';
+  }
+
+  function reasonOf(c, id) { var x = c.reasons.filter(function (y) { return y.id === id; })[0]; return x ? x.text : ""; }
+
+  function vTruth(c, r) {
+    var t = c.truth;
+    return '<div class="sheet"><span class="label">真相</span><p style="margin-top:4px"><b>' + ratioText(t.ratio) + "</b>　" + reasonOf(c, t.reason) + "</p><p>" + t.explain + "</p>" +
+      '<p class="verdict-note">' + (r.ratio === t.ratio ? '<span class="ok">割合は真相どおり</span>' : '<span class="ng">割合は真相と違う</span>') +
+      (r.instant ? "" : "　" + (r.reason === t.reason ? '<span class="ok">理由も正しい</span>' : '<span class="ng">理由は違う</span>')) + "</p></div>";
+  }
+
+  var STATUS_NOTE = {
+    saved: "あなたの判決を集計に加えました。",
+    already: "この事件のあなたの判決は集計済みです。数えられるのは最初の判決だけです。",
+    readonly: "閲覧のみの権限のため、あなたの判決は集計に入りませんでした。",
+    instant: "即決の判決は集計に入りません。",
+    offline: "この画面では集計につながっていないため、初期値（5割）と比べています。"
+  };
+
+  function vPoll(c, r) {
+    var p = r.poll, b = p.before, a = p.after;
+    var max = Math.max.apply(null, RATIOS.map(function (x) { return a.counts[x]; }).concat([1]));
+    var rmax = Math.max.apply(null, c.reasons.map(function (x) { return a.reasons[x.id]; }).concat([1]));
+    var rows = RATIOS.map(function (x) {
+      var mine = x === r.ratio, cons = x === b.cons;
+      return '<div class="bar-row' + (mine ? " mine" : "") + '"><span class="bl">彼氏 ' + x / 10 + "割" + (cons ? "<em>平均</em>" : "") + "</span>" +
+        '<span class="track"><span class="fill" style="width:' + (100 * a.counts[x] / max) + '%"></span></span><span class="bn mono">' + a.counts[x] + "</span></div>";
+    }).join("");
+    var rrows = r.instant ? "" : '<span class="label" style="margin-top:8px">どこを重く見たか</span>' + c.reasons.map(function (x) {
+      var mine = x.id === r.reason;
+      return '<div class="bar-row tall' + (mine ? " mine" : "") + '"><span class="bl">' + x.text + ' <span class="mono">' + a.reasons[x.id] + "票</span>" + (b.tops.indexOf(x.id) >= 0 ? "<em>多数派</em>" : "") + "</span>" +
+        '<span class="track"><span class="fill" style="width:' + (100 * a.reasons[x.id] / rmax) + '%"></span></span><span class="bn mono">' + a.reasons[x.id] + "</span></div>";
+    }).join("");
+    return '<div class="sheet poll"><span class="label">みんなの判決</span>' +
+      '<p style="margin-top:4px">あなたが判決を出した時点のみんなの判決は <b>' + ratioText(b.cons) + "</b>。" +
+      (b.n ? b.n + "人の判決の平均（彼氏 " + (b.mean / 10).toFixed(1) + "割）に最も近い割合です。票が少ないうちは初期値の5割も加味しています。" : "まだ誰も判決しておらず、初期値の5割です。") + "</p>" +
+      (!r.instant && !b.tops.length ? '<p class="progress">理由はまだ票がないため、どれを選んでも満点です。</p>' : "") +
+      rows + rrows +
+      '<p class="verdict-note">' + (r.ratio === b.cons ? '<span class="ok">みんなの判決と同じ割合</span>' : '<span class="ng">みんなの判決とは違う割合</span>') +
+      (r.instant ? "" : "　" + (b.tops.length && b.tops.indexOf(r.reason) < 0 ? '<span class="ng">理由は少数派</span>' : '<span class="ok">理由は多数派</span>')) + "</p>" +
+      '<p class="progress">' + STATUS_NOTE[p.status] + "あなたの色の棒が、あなたの判決です。</p></div>";
+  }
+
+  function vResult() {
+    var c = cur(), r = S.result;
+    var reasonText = r.instant ? "それは彼氏が悪いね。" : reasonOf(c, r.reason) + "と認められる。";
+    var lines = r.instant ? "" :
+      '<div class="line"><span>' + (c.opinion ? "割合（みんなの判決との差）" : "責任の割合") + '</span><span>' + r.ratioPts + " / 40</span></div>" +
+      '<div class="line"><span>判決の理由</span><span>' + r.reasonPts + " / 40</span></div>" +
+      '<div class="line"><span>判明した事実</span><span>' + r.factPts + " / 20</span></div>" +
+      '<div class="line"><span>的外れな指摘</span><span>−' + r.penalty + "</span></div>";
+    return '<div class="panel">' +
+      '<article class="judgment" aria-label="判決書"><div class="doc-title">判決</div>' +
+      '<div class="label mono" style="text-align:center">' + c.no + "　" + c.title + "</div>" +
+      '<div class="sec"><h4>主文</h4><p class="main">' + mainText(r.ratio) + "</p></div>" +
+      '<div class="sec"><h4>理由</h4><p>' + reasonText + "</p></div>" +
+      '<div class="stamp" aria-hidden="true">判</div></article>' +
+      (c.opinion ? vPoll(c, r) : vTruth(c, r)) +
+      '<div class="sheet score"><span class="big">' + r.rank + "</span>" +
+      (r.instant ? '<div class="line"><span>' + (r.score ? (c.opinion ? "みんなの判決も彼氏10割でした" : "即決が正解の事件でした") : (c.opinion ? "みんなの判決とは違う即決でした" : "即決して、真相を見逃しました")) + "</span><span>" + r.score + "点</span></div>"
+        : lines) + "</div>" +
+      '<div class="sheet"><span class="label">その後の二人</span><p class="epi" style="margin-top:4px">' + c.epilogue[r.ending] + "</p></div>" +
+      '<div class="actions"><button class="btn primary block" data-act="draw">次の事件を担当する</button>' +
+      '<button class="btn block" data-act="start" data-i="' + S.ci + '">この事件をもう一度審理する</button>' +
+      '<button class="btn block" data-act="title">法廷を出る</button></div></div>';
+  }
+
+  function vTally() {
+    return head(cur()) + '<div class="sheet empty">ほかの裁判長たちの判決を集計しています…</div>';
+  }
+
+  function render() {
+    var v = { title: vTitle, "case": vCase, verdict: vVerdict, result: vResult, tally: vTally }[S.screen];
+    app.innerHTML = v();
+  }
+
+  document.addEventListener("click", function (ev) {
+    var el = ev.target.closest("[data-act]");
+    if (!el) return;
+    var a = el.dataset.act;
+    if (a === "close") { if (el.classList.contains("overlay") && ev.target !== el) return; closeLayer(); return; }
+    if (a === "title") go("title");
+    else if (a === "draw") drawNext();
+    else if (a === "start") startCase(+el.dataset.i);
+    else if (a === "tab") { S.tab = el.dataset.t; render(); }
+    else if (a === "open-point") openPoint(el.dataset.s);
+    else if (a === "point") doPoint(el.dataset.e, el.dataset.s);
+    else if (a === "instant") judge(true);
+    else if (a === "verdict") go("verdict");
+    else if (a === "back-case") go("case");
+    else if (a === "ratio") { S.ratio = +el.dataset.r; render(); }
+    else if (a === "reason") { S.reason = el.dataset.r; render(); }
+    else if (a === "sentence") judge(false);
+  });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeLayer(); });
+
+  function start(data) {
+    if (data && data.screen) S = data;
+    if (S.screen === "tally") S.screen = "verdict";
+    initVotes();
+    render();
+  }
+  var hot = window.claude && window.claude.hot;
+  if (hot && hot.snapshot) hot.snapshot(function () { return S; });
+  if (hot && hot.ready) hot.ready(start); else start(hot && hot.data);
+
+  // Webアプリとして配信したとき（http/https で直接開いたとき）だけオフライン対応を有効にする
+  if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol) && window.top === window) {
+    navigator.serviceWorker.register("sw.js").catch(function () {});
+  }
+})();
+</script>
+</body>
+</html>
