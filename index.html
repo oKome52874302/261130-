@@ -5,6 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>それは彼氏が悪いね</title>
 <meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="カップルの痴話事件を裁判長として審理し、判決を下す推理ゲーム">
+<meta name="theme-color" content="#EEF0F4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#11141B" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="彼氏が悪いね">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@600;800&family=Zen+Kaku+Gothic+New:wght@400;700&display=swap">
@@ -634,6 +642,11 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   var hot = window.claude && window.claude.hot;
   if (hot && hot.snapshot) hot.snapshot(function () { return S; });
   if (hot && hot.ready) hot.ready(start); else start(hot && hot.data);
+
+  // Webアプリとして配信したとき（http/https で直接開いたとき）だけオフライン対応を有効にする
+  if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol) && window.top === window) {
+    navigator.serviceWorker.register("sw.js").catch(function () {});
+  }
 })();
 </script>
 </body>

@@ -32,7 +32,14 @@
 
 - `index.html` — UI とゲームの処理（HTML/CSS/バニラJS、ビルドなし）
 - `cases.js` — 事件データ（`window.CASES`）。事件の追加はここだけで完結させる。フォーマットは先頭のコメント参照
+- `manifest.webmanifest` / `sw.js` / `icons/` — Webアプリ（PWA）用。ホーム画面に追加でき、オフラインでも動く。配信ファイルを増やしたら `sw.js` の FILES と CACHE 番号、`pages.yml` のコピー対象も更新する
+- `.github/workflows/pages.yml` — `main` への push で GitHub Pages（https://okome52874302.github.io/261130-/）に公開
 - ローカルでは `index.html` をブラウザで開けば動く（file:// でも可）
+
+## 公開先は2つ
+
+- GitHub Pages のWebアプリ: 誰でもアカウントなしで遊べる。ただし共有DBがないので、世論型の事件は初期値（5割）と比べるだけになる
+- claude.ai の Artifact（https://claude.ai/artifact/5nfaa2cAfbR65j4Zm3Wkxn）: 世論型の票を共有DBに集計できる。Artifact 用には doctype/head 等の行を取り除いたコピーを公開している
 
 ## 作業ルール
 
