@@ -229,6 +229,9 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .say-act { display: flex; gap: 8px; align-items: center; }
 .mini { color: var(--ink); min-height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--ink); background: transparent; font-size: 13px; font-weight: 700; }
 .tag-ok { font-size: 12px; font-weight: 700; color: var(--ok); }
+.tag-back { font-size: 12px; font-weight: 700; color: var(--boy); }
+.missed summary { cursor: pointer; font-weight: 700; font-size: 14px; min-height: 44px; display: flex; align-items: center; }
+.missed-list { display: grid; gap: 8px; }
 
 /* 証拠カード */
 .ev-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
@@ -341,6 +344,65 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     return d.length ? d : ids;
   }
   function saveDeck(d) { memDeck = d; try { localStorage.setItem(DECK, JSON.stringify(d)); } catch (e) {} }
+
+  // ---- 進行状況の保存 ----
+  // 1) 画面を描くたびに、遊んでいる途中の状態をこの端末に保存する（ページが読み込み直されても続きから再開できる）
+  // 2) 共有DBが使える人は、記録・山札・途中の状態を本人専用の場所 data/users/<id>/progress にも控えておく
+  //    （端末の保存領域が消えても戻せる。本人以外は読めない）
+  var STATE = "kareshi-ga-warui-state";
+  function saveState() { try { localStorage.setItem(STATE, JSON.stringify(S)); } catch (e) {} }
+  function loadState() { try { var x = JSON.parse(localStorage.getItem(STATE)); return x && x.screen ? x : null; } catch (e) { return null; } }
+  function validState(x) {
+    if (!x || !x.screen) return null;
+    if (x.screen === "title") return x;
+    var i = allIds().indexOf(x.cid);
+    if (i < 0) return null;
+    x.ci = i;
+    if (x.screen === "tally") x.screen = "verdict";
+    if (!x.backed) x.backed = [];
+    return x;
+  }
+  var P = { ref: null, last: "", timer: null, busy: Promise.resolve() };
+  function progressBody() {
+    return { best: loadBest(), deck: loadDeck(), guide: guideSeen(), state: S.screen === "title" ? null : S };
+  }
+  function pushProgress() {
+    if (!P.ref) return;
+    clearTimeout(P.timer);
+    P.timer = setTimeout(function () {
+      var body = progressBody(), json = JSON.stringify(body);
+      if (json === P.last) return;
+      P.busy = P.busy.then(function () {
+        return P.ref.set(JSON.parse(json)).then(function () { P.last = json; }).catch(function () { P.ref = null; });
+      });
+    }, 1500);
+  }
+  function syncProgress() {
+    if (!V.db || !V.uid) return;
+    var ref = V.db.doc("data/users/" + V.uid + "/progress");
+    withTimeout(ref.get(), 10000).then(function (snap) {
+      P.ref = ref;
+      var r = snap.exists ? snap.data() || {} : {};
+      // 記録は事件ごとに高いほうを残す
+      var best = loadBest(), changed = false;
+      Object.keys(r.best || {}).forEach(function (id) {
+        var x = r.best[id];
+        if (x && typeof x.score === "number" && (!best[id] || best[id].score < x.score)) { best[id] = { score: x.score, rank: String(x.rank) }; changed = true; }
+      });
+      if (changed) { try { localStorage.setItem(STORE, JSON.stringify(best)); } catch (e) {} }
+      if (r.guide && !guideSeen()) { try { localStorage.setItem(GUIDE_KEY, "1"); } catch (e) {} }
+      var hadLocal = false;
+      try { hadLocal = !!localStorage.getItem(DECK); } catch (e) {}
+      if (!hadLocal && Array.isArray(r.deck) && r.deck.length) saveDeck(r.deck.filter(function (id) { return typeof id === "string"; }));
+      // この端末に途中の状態がなく、控えにあれば、そこから再開する
+      if (S.screen === "title" && r.state) {
+        var st = validState(r.state);
+        if (st && st.screen !== "title") { S = st; render(); toast("前回の続きから再開しました"); return; }
+      }
+      if (changed && S.screen === "title") render();
+      pushProgress();
+    }).catch(function () {});
+  }
   function drawNext() {
     var d = loadDeck();
     var last = S.screen !== "title" && cur() ? cur().id : null;
@@ -385,7 +447,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     S.ci = i; S.tab = "summary"; S.found = []; S.misses = 0; S.ratio = null; S.reason = null; S.result = null;
     S.seen = cur().evidence.filter(evUnlocked).map(function (e) { return e.id; });
     S.order = shuffle(cur().reasons.map(function (x) { return x.id; }));
-    S.stage = 1; S.first = null;
+    S.stage = 1; S.first = null; S.backed = []; S.cid = cur().id;
     go("case");
     if (!guideSeen()) openGuide(0);
   }
@@ -399,7 +461,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     if (!window.claude || !window.claude.use) return;
     Promise.all([window.claude.use("db"), window.claude.use("user")]).then(function (x) {
       if (!x[0] || !x[1]) return;
-      return x[1].id().then(function (id) { V.db = x[0]; V.uid = id || null; });
+      return x[1].id().then(function (id) { V.db = x[0]; V.uid = id || null; syncProgress(); });
     }).catch(function () { V.db = null; });
   }
   function withTimeout(p, ms) {
@@ -548,9 +610,9 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     var evs = evAll().filter(evUnlocked);
     modal("証拠を選ぶ", '<span class="label">この発言と食い違う証拠は？</span>' + sayHtml(st, true) +
       '<div class="pick-list">' + evs.map(function (e) {
-        var done = S.found.indexOf(e.id + "-" + sid) >= 0;
-        return '<button class="pick" data-act="point" data-e="' + e.id + '" data-s="' + sid + '"' + (done ? " disabled" : "") + '>' +
-          '<span class="thumb">' + art(e) + '</span><span class="pick-text"><b>' + e.name + (done ? "（指摘済み）" : "") + "</b><small>" + e.desc + "</small></span></button>";
+        var done = S.found.indexOf(e.id + "-" + sid) >= 0, backed = S.backed.indexOf(e.id + "-" + sid) >= 0;
+        return '<button class="pick" data-act="point" data-e="' + e.id + '" data-s="' + sid + '"' + (done || backed ? " disabled" : "") + '>' +
+          '<span class="thumb">' + art(e) + '</span><span class="pick-text"><b>' + e.name + (done ? "（指摘済み）" : backed ? "（裏付けあり）" : "") + "</b><small>" + e.desc + "</small></span></button>";
       }).join("") + "</div>" +
       '<button class="btn block" data-act="close">やめる</button>');
   }
@@ -569,8 +631,8 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     var e = evAll().filter(function (x) { return x.id === eid; })[0];
     modal("証言を選ぶ", '<span class="label">「' + e.name + '」と食い違う発言は？</span>' +
       '<div class="pick-list">' + stmts().map(function (st) {
-        var done = S.found.indexOf(eid + "-" + st.id) >= 0;
-        return '<button class="pick say-pick" data-act="point" data-e="' + eid + '" data-s="' + st.id + '"' + (done ? " disabled" : "") + ">" + sayHtml(st, true) + (done ? '<small class="done">指摘済み</small>' : "") + "</button>";
+        var done = S.found.indexOf(eid + "-" + st.id) >= 0, backed = S.backed.indexOf(eid + "-" + st.id) >= 0;
+        return '<button class="pick say-pick" data-act="point" data-e="' + eid + '" data-s="' + st.id + '"' + (done || backed ? " disabled" : "") + ">" + sayHtml(st, true) + (done ? '<small class="done">指摘済み</small>' : backed ? '<small class="done">裏付けあり</small>' : "") + "</button>";
       }).join("") + "</div>" +
       '<button class="btn block" data-act="ev-open" data-e="' + eid + '">証拠に戻る</button>');
   }
@@ -600,12 +662,24 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
       '<button class="btn primary" data-act="' + (last ? "guide-done" : "guide-next") + '" data-i="' + (i + 1) + '">' + (last ? "審理を始める" : "次へ") + "</button></div>");
   }
 
+  function isSupport(eid, sid) {
+    var c = cur(), list = (c.supports || []).concat(inRetrial() ? (c.retrial.supports || []) : []);
+    return list.some(function (p) { return p[0] === eid && p[1] === sid; });
+  }
+
   function doPoint(eid, sid) {
     var hit = contras().filter(function (c) { return c.e === eid && c.s === sid; })[0];
+    if (!hit && isSupport(eid, sid)) {
+      if (S.backed.indexOf(eid + "-" + sid) < 0) S.backed.push(eid + "-" + sid);
+      closeLayer();
+      toast("この証拠は発言を裏付けています。食い違いはないので減点はありません。");
+      render();
+      return;
+    }
     if (!hit) {
       S.misses++;
       closeLayer();
-      toast(MISS_LINES[(S.misses - 1) % MISS_LINES.length] + "（減点 −5）");
+      toast(MISS_LINES[(S.misses - 1) % MISS_LINES.length] + "（食い違いなし・減点 −5）");
       render();
       return;
     }
@@ -675,13 +749,14 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
         '<p class="progress">まずは「証言」と「証拠」を見比べてみましょう。証言のなかには、証拠と食い違うものがあります。</p>';
     } else if (S.tab === "stmt") {
       var baseIds = c.statements.map(function (x) { return x.id; });
-      body = '<p class="hint">発言の「指摘する」を押して、その発言と食い違う証拠を選びます。</p><div class="transcript">' + stmts().map(function (s) {
+      body = '<p class="hint">発言の「指摘する」を押して、その発言と食い違う証拠を選びます。発言を裏付けるだけの証拠なら減点はありません。</p><div class="transcript">' + stmts().map(function (s) {
         var isNew = baseIds.indexOf(s.id) < 0;
         var hits = S.found.filter(function (k) { return k.split("-")[1] === s.id; }).length;
+        var backs = S.backed.filter(function (k) { return k.split("-")[1] === s.id; }).length;
         return '<div class="say ' + s.who + '"><span class="av ' + s.who + '" aria-hidden="true">' + nameOf(s.who).charAt(0) + "</span>" +
           '<div class="say-body"><span class="who">' + nameOf(s.who) + "（" + roleOf(s.who) + "）" + (isNew ? '<span class="new">NEW</span>' : "") + "</span>" +
           '<div class="say-bubble">' + s.text + "</div>" +
-          '<div class="say-act">' + (hits ? '<span class="tag-ok">食い違い ' + hits + "</span>" : "") +
+          '<div class="say-act">' + (hits ? '<span class="tag-ok">食い違い ' + hits + "</span>" : "") + (backs ? '<span class="tag-back">裏付けあり</span>' : "") +
           '<button class="mini" data-act="open-point" data-s="' + s.id + '">指摘する</button></div></div></div>';
       }).join("") + "</div>";
     } else if (S.tab === "ev") {
@@ -807,6 +882,17 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
       '<p class="progress">' + STATUS_NOTE[p.status] + "あなたの色の棒が、あなたの判決です。</p></div>";
   }
 
+  function vFacts(c, r) {
+    var list = c.contradictions.concat(r.appeal && c.retrial ? c.retrial.contradictions : []);
+    var missed = list.filter(function (x) { return S.found.indexOf(cid(x)) < 0; });
+    var got = list.length - missed.length;
+    return '<div class="sheet"><span class="label">明らかにできた事実</span>' +
+      '<p style="margin-top:4px"><b class="mono">' + got + " / " + list.length + "</b> 件。" +
+      (missed.length ? "あと" + missed.length + "件、隠れた事実がありました。" : "すべての事実を明らかにしました。") + "</p>" +
+      (missed.length ? '<details class="missed"><summary>見逃した事実を見る</summary><div class="missed-list">' +
+        missed.map(function (x) { return '<div class="fact sheet"><p>' + x.fact + "</p></div>"; }).join("") + "</div></details>" : "") + "</div>";
+  }
+
   function vResult() {
     var c = cur(), r = S.result;
     var reasonText = r.instant ? "それは彼氏が悪いね。" : reasonOf(r.appeal === "rejected" ? c.reasons : finalReasons(c, r), r.reason) + "と認められる。";
@@ -825,7 +911,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
       '<div class="sec"><h4>主文</h4><p class="main">' + mainText(r.ratio) + "</p></div>" +
       '<div class="sec"><h4>理由</h4><p>' + reasonText + "</p></div>" +
       '<div class="stamp" aria-hidden="true">判</div></article>' +
-      (c.opinion ? vPoll(c, r) : vTruth(c, r)) +
+      (c.opinion ? vPoll(c, r) : vTruth(c, r)) + vFacts(c, r) +
       '<div class="sheet score"><span class="big">' + r.rank + "</span>" +
       (r.instant ? '<div class="line"><span>' + (r.wrongful ? "即決のまま再審請求を棄却しました" : r.score >= 100 ? (c.opinion ? "みんなの判決も彼氏10割でした" : "即決が正解の事件でした") : (c.opinion ? "みんなの判決とは違う即決でした" : "即決して、真相を見逃しました")) + "</span><span>" + r.score + "点</span></div>"
         : lines) + "</div>" +
@@ -840,6 +926,8 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   }
 
   function render() {
+    saveState();
+    pushProgress();
     var v = { title: vTitle, "case": vCase, verdict: vVerdict, result: vResult, tally: vTally, appeal: vAppeal }[S.screen];
     app.innerHTML = v();
   }
@@ -872,10 +960,13 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeLayer(); });
 
   function start(data) {
-    if (data && data.screen) S = data;
-    if (S.screen === "tally") S.screen = "verdict";
+    var restored = false;
+    if (data && data.screen) S = validState(data) || S;
+    else { var saved = validState(loadState()); if (saved) { S = saved; restored = saved.screen !== "title"; } }
+    if (!S.backed) S.backed = [];
     initVotes();
     render();
+    if (restored) toast("前回の続きから再開しました");
   }
   var hot = window.claude && window.claude.hot;
   if (hot && hot.snapshot) hot.snapshot(function () { return S; });
