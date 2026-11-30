@@ -184,6 +184,18 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .ok { color: var(--ok); font-weight: 700; }
 .ng { color: var(--seal); font-weight: 700; }
 .epi { font-size: 16px; line-height: 1.9; }
+.poll { display: grid; gap: 6px; }
+.bar-row { display: grid; grid-template-columns: 6.5em 1fr 2.5em; align-items: center; gap: 8px; font-size: 13px; }
+.bar-row.tall { grid-template-columns: 1fr; gap: 2px; }
+.bar-row.tall .track { grid-column: 1; }
+.bar-row.tall .bn { display: none; }
+.bar-row .bl { min-width: 0; }
+.bar-row em { font-style: normal; font-size: 11px; font-weight: 700; color: var(--ok); margin-left: 6px; }
+.track { height: 10px; border-radius: 5px; background: var(--soft); overflow: hidden; }
+.fill { display: block; height: 100%; background: var(--muted); border-radius: 5px; min-width: 2px; }
+.bar-row.mine .fill { background: var(--seal); }
+.bar-row.mine .bl { font-weight: 700; }
+.bn { text-align: right; }
 .actions { display: grid; gap: 10px; }
 
 .toast { position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 40; background: var(--ink); color: var(--paper); padding: 10px 16px; border-radius: 12px; font-size: 14px; width: max-content; max-width: calc(100% - 32px); }
@@ -259,17 +271,105 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 
   function go(screen) { S.screen = screen; document.querySelectorAll(".toast").forEach(function (t) { t.remove(); }); render(); window.scrollTo(0, 0); }
 
+  function shuffle(a) {
+    for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; }
+    return a;
+  }
+
   function startCase(i) {
     S.ci = i; S.tab = "summary"; S.found = []; S.misses = 0; S.ratio = null; S.reason = null; S.result = null;
     S.seen = cur().evidence.filter(evUnlocked).map(function (e) { return e.id; });
+    S.order = shuffle(cur().reasons.map(function (x) { return x.id; }));
     go("case");
+  }
+
+  // ---- みんなの判決（世論型の事件） ----
+  // 票は共有DBの votes/<閲覧者id> に1人1ドキュメントで保存する: { v: { 事件id: { r: 割合, why: 理由id } } }
+  // 事件ごとに最初の判決だけを数える。共有DBに届かない環境（file:// など）では初期値 prior と比べる。
+  var PRIOR_WEIGHT = 3;
+  var V = { db: null, uid: null };
+  function initVotes() {
+    if (!window.claude || !window.claude.use) return;
+    Promise.all([window.claude.use("db"), window.claude.use("user")]).then(function (x) {
+      if (!x[0] || !x[1]) return;
+      return x[1].id().then(function (id) { V.db = x[0]; V.uid = id || null; });
+    }).catch(function () { V.db = null; });
+  }
+  function withTimeout(p, ms) {
+    return Promise.race([p, new Promise(function (_, rej) { setTimeout(function () { rej({ code: "timeout" }); }, ms); })]);
+  }
+  function fetchVotes() {
+    if (!V.db) return Promise.resolve(null);
+    return withTimeout(V.db.collection("votes").get(), 10000).then(function (snap) {
+      return snap.docs.map(function (d) { var b = d.data() || {}; return { id: d.id, v: (b.v && typeof b.v === "object") ? b.v : {} }; });
+    }).catch(function () { return null; });
+  }
+  function tally(c, docs) {
+    var counts = {}, reasons = {}, n = 0;
+    RATIOS.forEach(function (r) { counts[r] = 0; });
+    c.reasons.forEach(function (x) { reasons[x.id] = 0; });
+    (docs || []).forEach(function (d) {
+      var e = d.v[c.id];
+      if (!e || RATIOS.indexOf(e.r) < 0) return;
+      counts[e.r]++; n++;
+      if (Object.prototype.hasOwnProperty.call(reasons, e.why)) reasons[e.why]++;
+    });
+    var sum = c.opinion.prior * PRIOR_WEIGHT, w = PRIOR_WEIGHT;
+    RATIOS.forEach(function (r) { sum += r * counts[r]; w += counts[r]; });
+    var mean = sum / w;
+    var real = n ? (sum - c.opinion.prior * PRIOR_WEIGHT) / n : mean;
+    var cons = RATIOS.reduce(function (a, b) {
+      var da = Math.abs(a - mean), db = Math.abs(b - mean);
+      return db < da - 1e-9 || (Math.abs(db - da) < 1e-9 && Math.abs(b - real) < Math.abs(a - real)) ? b : a;
+    });
+    var topN = 0;
+    Object.keys(reasons).forEach(function (k) { if (reasons[k] > topN) topN = reasons[k]; });
+    var tops = topN ? Object.keys(reasons).filter(function (k) { return reasons[k] === topN; }) : [];
+    return { counts: counts, reasons: reasons, n: n, mean: mean, cons: cons, tops: tops };
+  }
+  function saveVote(c, docs, ratio, why) {
+    if (!V.db || !V.uid) return Promise.resolve("readonly");
+    var mine = docs.filter(function (d) { return d.id === V.uid; })[0];
+    if (mine && mine.v[c.id]) return Promise.resolve("already");
+    var body = {};
+    if (mine) Object.keys(mine.v).forEach(function (k) { body[k] = mine.v[k]; });
+    body[c.id] = { r: ratio, why: why };
+    return V.db.doc("votes/" + V.uid).set({ v: body }).then(function () {
+      if (mine) mine.v = body; else docs.push({ id: V.uid, v: body });
+      return "saved";
+    }).catch(function () { return "readonly"; });
   }
 
   // ---- 採点 ----
   function judge(instant) {
-    var c = cur(), t = c.truth, total = c.contradictions.length, r;
+    var c = cur();
+    if (!c.opinion) { finish(score(c, c.truth.ratio, S.reason === c.truth.reason, instant)); return; }
+    S.screen = "tally"; render();
+    var ratio = instant ? 100 : S.ratio, why = instant ? null : S.reason;
+    fetchVotes().then(function (docs) {
+      var before = tally(c, docs);
+      var reasonOk = !before.tops.length || before.tops.indexOf(why) >= 0;
+      var r = score(c, before.cons, reasonOk, instant);
+      var p = docs && !instant ? saveVote(c, docs, ratio, why) : Promise.resolve(docs ? "instant" : "offline");
+      return p.then(function (status) {
+        r.poll = { before: before, after: docs ? tally(c, docs) : before, status: status };
+        finish(r);
+      });
+    });
+  }
+
+  function finish(r) {
+    var c = cur();
+    S.result = r;
+    saveBest(c.id, { score: r.score, rank: r.rank });
+    markJudged(c.id);
+    go("result");
+  }
+
+  function score(c, target, reasonOk, instant) {
+    var total = c.contradictions.length, r;
     if (instant) {
-      var right = t.ratio === 100;
+      var right = target === 100;
       r = {
         instant: true, ratio: 100, reason: null,
         score: right ? 100 : 0,
@@ -278,9 +378,9 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
         ending: "instant"
       };
     } else {
-      var diff = Math.abs(RATIOS.indexOf(S.ratio) - RATIOS.indexOf(t.ratio));
+      var diff = Math.abs(RATIOS.indexOf(S.ratio) - RATIOS.indexOf(target));
       var ratioPts = diff === 0 ? 40 : diff === 1 ? 20 : 0;
-      var reasonPts = S.reason === t.reason ? 40 : 0;
+      var reasonPts = reasonOk ? 40 : 0;
       var factPts = Math.round(20 * S.found.length / total);
       var penalty = S.misses * 5;
       var score = Math.max(0, Math.min(100, ratioPts + reasonPts + factPts - penalty));
@@ -291,10 +391,8 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
         ending: (diff === 0 && reasonPts) ? "perfect" : (diff === 0 || reasonPts) ? "good" : "bad"
       };
     }
-    S.result = r;
-    saveBest(c.id, { score: r.score, rank: r.rank });
-    markJudged(c.id);
-    go("result");
+    r.target = target;
+    return r;
   }
 
   // ---- 指摘 ----
@@ -352,7 +450,8 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
       "<li>二人の証言と、集まった証拠を確かめる</li>" +
       "<li>証言と食い違う証拠を見つけたら「指摘」する</li>" +
       "<li>責任の割合と理由を決めて、判決を言い渡す</li></ol>" +
-      '<span class="progress">画面下の「それは彼氏が悪いね」を押すと、いつでも即決できます。正しいかどうかは別の話です。</span></div>' +
+      '<span class="progress">画面下の「それは彼氏が悪いね」を押すと、いつでも即決できます。正しいかどうかは別の話です。</span>' +
+      '<span class="progress">「価値観」の事件には正解がありません。ほかの裁判長たちの判決の平均が、その事件の答えになります。</span></div>' +
       '<button class="btn primary block" data-act="draw">開廷する</button>' +
       '<p class="progress" style="text-align:center;margin:-16px 0 0">担当する事件は、全' + CASES.length + '件の中からランダムに割り当てられます。</p>' +
       record() + '</section>';
@@ -369,7 +468,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   }
 
   function head(c) {
-    return '<div class="case-head"><div class="parties"><span class="label mono">' + c.no + '</span><span class="chip">' + c.tone + "</span></div><h2>" + c.title + "</h2>" +
+    return '<div class="case-head"><div class="parties"><span class="label mono">' + c.no + '</span><span class="chip">' + c.tone + "</span>" + (c.opinion ? '<span class="chip">正解なし・みんなで決まる</span>' : "") + "</div><h2>" + c.title + "</h2>" +
       '<div class="parties"><span>彼氏 <span class="boy">' + c.boy + '</span></span><span>彼女 <span class="girl">' + c.girl + "</span></span></div></div>";
   }
 
@@ -403,7 +502,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
         var dot = t[0] === "ev" && newEv && S.tab !== "ev";
         return '<button class="tab" role="tab" aria-selected="' + (S.tab === t[0]) + '" data-act="tab" data-t="' + t[0] + '">' + t[1] + (dot ? '<span class="dot" aria-label="新しい証拠"></span>' : "") + "</button>";
       }).join("") + "</div>" +
-      '<p class="progress">判明した事実 <b class="mono">' + S.found.length + " / " + c.contradictions.length + "</b>" + (S.misses ? "　的外れな指摘 " + S.misses + "回" : "") + "</p>" +
+      '<p class="progress">判明した事実 <b class="mono">' + S.found.length + "</b>件" + (S.misses ? "　的外れな指摘 " + S.misses + "回" : "") + "</p>" +
       '<div class="panel">' + body + "</div>" +
       '<p><button class="link" data-act="title">法廷を出る</button></p>' +
       '<div class="bar"><div class="bar-inner">' +
@@ -413,6 +512,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 
   function vVerdict() {
     var c = cur();
+    if (!S.order || S.order.length !== c.reasons.length) S.order = shuffle(c.reasons.map(function (x) { return x.id; }));
     var ready = S.ratio !== null && S.reason !== null;
     return head(c) +
       '<div class="panel"><div class="sheet"><span class="label">1. 責任の割合</span>' +
@@ -422,21 +522,61 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
       }).join("") + "</div>" +
       '<p class="ratio-read" style="margin-top:8px">' + (S.ratio === null ? "彼氏の責任を何割にするか選んでください。" : ratioText(S.ratio)) + "</p></div>" +
       '<div class="sheet"><span class="label">2. 判決の理由</span><div class="opts" role="radiogroup" aria-label="判決の理由" style="margin-top:8px">' +
-      c.reasons.map(function (x) {
+      (S.order || []).map(function (id) { return c.reasons.filter(function (x) { return x.id === id; })[0]; }).filter(Boolean).map(function (x) {
         return '<button class="opt" role="radio" aria-checked="' + (S.reason === x.id) + '" data-act="reason" data-r="' + x.id + '">' + x.text + "</button>";
       }).join("") + "</div></div>" +
-      '<p class="progress">判明した事実 <b class="mono">' + S.found.length + " / " + c.contradictions.length + "</b>。審理に戻って調べ直すこともできます。</p></div>" +
+      '<p class="progress">判明した事実 <b class="mono">' + S.found.length + "</b>件。" + (c.opinion ? "この事件に正解はありません。割合はみんなの判決の平均、理由は最も多く選ばれたものと比べて採点されます。" : "隠れた事実がまだあるかもしれません。") + "</p></div>" +
       '<div class="bar"><div class="bar-inner">' +
       '<button class="btn" data-act="back-case">審理に戻る</button>' +
       '<button class="btn primary" data-act="sentence"' + (ready ? "" : " disabled") + '>判決を言い渡す</button></div></div>';
   }
 
+  function reasonOf(c, id) { var x = c.reasons.filter(function (y) { return y.id === id; })[0]; return x ? x.text : ""; }
+
+  function vTruth(c, r) {
+    var t = c.truth;
+    return '<div class="sheet"><span class="label">真相</span><p style="margin-top:4px"><b>' + ratioText(t.ratio) + "</b>　" + reasonOf(c, t.reason) + "</p><p>" + t.explain + "</p>" +
+      '<p class="verdict-note">' + (r.ratio === t.ratio ? '<span class="ok">割合は真相どおり</span>' : '<span class="ng">割合は真相と違う</span>') +
+      (r.instant ? "" : "　" + (r.reason === t.reason ? '<span class="ok">理由も正しい</span>' : '<span class="ng">理由は違う</span>')) + "</p></div>";
+  }
+
+  var STATUS_NOTE = {
+    saved: "あなたの判決を集計に加えました。",
+    already: "この事件のあなたの判決は集計済みです。数えられるのは最初の判決だけです。",
+    readonly: "閲覧のみの権限のため、あなたの判決は集計に入りませんでした。",
+    instant: "即決の判決は集計に入りません。",
+    offline: "この画面では集計につながっていないため、初期値（5割）と比べています。"
+  };
+
+  function vPoll(c, r) {
+    var p = r.poll, b = p.before, a = p.after;
+    var max = Math.max.apply(null, RATIOS.map(function (x) { return a.counts[x]; }).concat([1]));
+    var rmax = Math.max.apply(null, c.reasons.map(function (x) { return a.reasons[x.id]; }).concat([1]));
+    var rows = RATIOS.map(function (x) {
+      var mine = x === r.ratio, cons = x === b.cons;
+      return '<div class="bar-row' + (mine ? " mine" : "") + '"><span class="bl">彼氏 ' + x / 10 + "割" + (cons ? "<em>平均</em>" : "") + "</span>" +
+        '<span class="track"><span class="fill" style="width:' + (100 * a.counts[x] / max) + '%"></span></span><span class="bn mono">' + a.counts[x] + "</span></div>";
+    }).join("");
+    var rrows = r.instant ? "" : '<span class="label" style="margin-top:8px">どこを重く見たか</span>' + c.reasons.map(function (x) {
+      var mine = x.id === r.reason;
+      return '<div class="bar-row tall' + (mine ? " mine" : "") + '"><span class="bl">' + x.text + ' <span class="mono">' + a.reasons[x.id] + "票</span>" + (b.tops.indexOf(x.id) >= 0 ? "<em>多数派</em>" : "") + "</span>" +
+        '<span class="track"><span class="fill" style="width:' + (100 * a.reasons[x.id] / rmax) + '%"></span></span><span class="bn mono">' + a.reasons[x.id] + "</span></div>";
+    }).join("");
+    return '<div class="sheet poll"><span class="label">みんなの判決</span>' +
+      '<p style="margin-top:4px">あなたが判決を出した時点のみんなの判決は <b>' + ratioText(b.cons) + "</b>。" +
+      (b.n ? b.n + "人の判決の平均（彼氏 " + (b.mean / 10).toFixed(1) + "割）に最も近い割合です。票が少ないうちは初期値の5割も加味しています。" : "まだ誰も判決しておらず、初期値の5割です。") + "</p>" +
+      (!r.instant && !b.tops.length ? '<p class="progress">理由はまだ票がないため、どれを選んでも満点です。</p>' : "") +
+      rows + rrows +
+      '<p class="verdict-note">' + (r.ratio === b.cons ? '<span class="ok">みんなの判決と同じ割合</span>' : '<span class="ng">みんなの判決とは違う割合</span>') +
+      (r.instant ? "" : "　" + (b.tops.length && b.tops.indexOf(r.reason) < 0 ? '<span class="ng">理由は少数派</span>' : '<span class="ok">理由は多数派</span>')) + "</p>" +
+      '<p class="progress">' + STATUS_NOTE[p.status] + "あなたの色の棒が、あなたの判決です。</p></div>";
+  }
+
   function vResult() {
-    var c = cur(), r = S.result, t = c.truth;
-    var reasonText = r.instant ? "それは彼氏が悪いね。" : c.reasons.filter(function (x) { return x.id === r.reason; })[0].text + "と認められる。";
-    var truthReason = c.reasons.filter(function (x) { return x.id === t.reason; })[0].text;
+    var c = cur(), r = S.result;
+    var reasonText = r.instant ? "それは彼氏が悪いね。" : reasonOf(c, r.reason) + "と認められる。";
     var lines = r.instant ? "" :
-      '<div class="line"><span>責任の割合</span><span>' + r.ratioPts + " / 40</span></div>" +
+      '<div class="line"><span>' + (c.opinion ? "割合（みんなの判決との差）" : "責任の割合") + '</span><span>' + r.ratioPts + " / 40</span></div>" +
       '<div class="line"><span>判決の理由</span><span>' + r.reasonPts + " / 40</span></div>" +
       '<div class="line"><span>判明した事実</span><span>' + r.factPts + " / 20</span></div>" +
       '<div class="line"><span>的外れな指摘</span><span>−' + r.penalty + "</span></div>";
@@ -446,11 +586,9 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
       '<div class="sec"><h4>主文</h4><p class="main">' + mainText(r.ratio) + "</p></div>" +
       '<div class="sec"><h4>理由</h4><p>' + reasonText + "</p></div>" +
       '<div class="stamp" aria-hidden="true">判</div></article>' +
-      '<div class="sheet"><span class="label">真相</span><p style="margin-top:4px"><b>' + ratioText(t.ratio) + "</b>　" + truthReason + "</p><p>" + t.explain + "</p>" +
-      '<p class="verdict-note">' + (r.ratio === t.ratio ? '<span class="ok">割合は真相どおり</span>' : '<span class="ng">割合は真相と違う</span>') +
-      (r.instant ? "" : "　" + (r.reason === t.reason ? '<span class="ok">理由も正しい</span>' : '<span class="ng">理由は違う</span>')) + "</p></div>" +
+      (c.opinion ? vPoll(c, r) : vTruth(c, r)) +
       '<div class="sheet score"><span class="big">' + r.rank + "</span>" +
-      (r.instant ? '<div class="line"><span>' + (r.score ? "即決が正解の事件でした" : "即決して、真相を見逃しました") + "</span><span>" + r.score + "点</span></div>"
+      (r.instant ? '<div class="line"><span>' + (r.score ? (c.opinion ? "みんなの判決も彼氏10割でした" : "即決が正解の事件でした") : (c.opinion ? "みんなの判決とは違う即決でした" : "即決して、真相を見逃しました")) + "</span><span>" + r.score + "点</span></div>"
         : lines) + "</div>" +
       '<div class="sheet"><span class="label">その後の二人</span><p class="epi" style="margin-top:4px">' + c.epilogue[r.ending] + "</p></div>" +
       '<div class="actions"><button class="btn primary block" data-act="draw">次の事件を担当する</button>' +
@@ -458,8 +596,12 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
       '<button class="btn block" data-act="title">法廷を出る</button></div></div>';
   }
 
+  function vTally() {
+    return head(cur()) + '<div class="sheet empty">ほかの裁判長たちの判決を集計しています…</div>';
+  }
+
   function render() {
-    var v = { title: vTitle, "case": vCase, verdict: vVerdict, result: vResult }[S.screen];
+    var v = { title: vTitle, "case": vCase, verdict: vVerdict, result: vResult, tally: vTally }[S.screen];
     app.innerHTML = v();
   }
 
@@ -485,6 +627,8 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 
   function start(data) {
     if (data && data.screen) S = data;
+    if (S.screen === "tally") S.screen = "verdict";
+    initVotes();
     render();
   }
   var hot = window.claude && window.claude.hot;
