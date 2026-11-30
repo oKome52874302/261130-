@@ -1,8 +1,7 @@
 name: Deploy to GitHub Pages
 
+# Webアプリ公開は見送り中。自動では動かさず、必要になったら Actions 画面から手動で実行する
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:

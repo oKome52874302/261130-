@@ -2,8 +2,8 @@
 
 カップルの痴話事件を「法廷」に持ち込み、あなたが裁判長として判決を下す推理ゲーム。
 
-- 遊ぶ（Webアプリ）: https://okome52874302.github.io/261130-/
-- スマホではブラウザの「ホーム画面に追加」でアプリとして使えます（オフラインでも遊べます）
+- 遊ぶ: https://claude.ai/artifact/5nfaa2cAfbR65j4Zm3Wkxn
+- GitHub Pages でのWebアプリ公開は見送り中です（PWA用のファイルは残してあります）
 
 ## 遊び方
 
@@ -17,6 +17,7 @@
 
 - `index.html` … 画面とゲームの処理（ビルド不要）
 - `cases.js` … 事件データ。事件を増やすときはここに追記
-- `main` ブランチに入ると GitHub Actions が GitHub Pages に自動で公開します
+- `art.js` … 証拠のビジュアル
+- GitHub Pages への公開は手動実行のみ（`.github/workflows/pages.yml`）
 
 詳しい仕様は `CLAUDE.md` を参照。
