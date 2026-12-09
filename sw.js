@@ -1,7 +1,7 @@
 // オフラインでも遊べるようにするサービスワーカー。
 // 自分のファイルは「ネット優先・失敗したらキャッシュ」なので、更新はすぐ反映される。
 // ファイル構成を変えたら CACHE の番号を上げる。
-var CACHE = "kareshi-v3";
+var CACHE = "kareshi-v4";
 var FILES = ["./", "index.html", "cases.js", "art.js", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
 
 self.addEventListener("install", function (e) {

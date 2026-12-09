@@ -83,8 +83,32 @@ h1, h2, h3 { font-family: var(--f-display); text-wrap: balance; margin: 0; font-
 .title-screen h1 span { color: var(--seal); }
 .rules { background: var(--sheet); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; display: grid; gap: 10px; font-size: 15px; }
 .rules ol { margin: 0; padding-left: 1.3em; display: grid; gap: 6px; }
-.record { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-.record li { display: flex; justify-content: space-between; gap: 12px; border-top: 1px solid var(--line); padding-top: 4px; }
+
+.book-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.book-top h2 { font-size: 26px; }
+.meter { height: 8px; border-radius: 999px; background: var(--soft); overflow: hidden; }
+.meter > span { display: block; height: 100%; background: var(--seal); border-radius: 999px; }
+.rank-sum { display: flex; gap: 14px; flex-wrap: wrap; font-size: 14px; color: var(--muted); }
+.rank-sum b { font-family: var(--f-display); color: var(--ink); }
+.book-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.book-item { background: var(--sheet); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: center; }
+.book-item.locked { background: transparent; border-style: dashed; color: var(--muted); }
+.book-item .bt { font-weight: 700; }
+.book-item .bm { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-size: 13px; color: var(--muted); }
+.book-item .rank { grid-row: 1; grid-column: 2; font-size: 24px; }
+.book-item .btn { grid-column: 1 / -1; min-height: 44px; margin-top: 6px; font-size: 14px; }
+.ach-list { display: grid; gap: 8px; }
+.ach { display: grid; grid-template-columns: 44px 1fr; gap: 12px; align-items: center; background: var(--sheet); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+.ach .ic { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-family: var(--f-display); font-weight: 800; font-size: 18px; background: var(--seal); color: var(--seal-ink); }
+.ach.off { background: transparent; border-style: dashed; }
+.ach.off .ic { background: var(--soft); color: var(--muted); }
+.ach b { display: block; }
+.ach small { display: block; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.ach .ach-n { font-size: 12px; color: var(--muted); }
+.unlocked { border-color: var(--seal); }
+.title-links { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.title-links .btn { flex-direction: column; gap: 0; min-height: 64px; line-height: 1.3; }
+.title-links small { font-weight: 400; color: var(--muted); font-size: 13px; }
 
 .chip { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 10px; border-radius: 999px; background: var(--soft); color: var(--muted); letter-spacing: .05em; }
 .rank { font-family: var(--f-display); font-weight: 800; font-size: 18px; color: var(--seal); }
@@ -325,12 +349,29 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   var layer = document.getElementById("layer");
   var S = { screen: "title", ci: 0, tab: "summary", found: [], misses: 0, ratio: null, reason: null, result: null, seen: [] };
 
-  function loadBest() { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch (e) { return {}; } }
+  var memBest = null;
+  function loadBest() { try { var x = JSON.parse(localStorage.getItem(STORE)); if (x) return x; } catch (e) {} return memBest || {}; }
+  // 記録は事件ごと: { score: 最高点, rank: 最高点のときのランク, plays: 判決の回数, ranks: 取ったことのあるランク, flags: 達成したこと }
+  // flags: "full"（事実をすべて明らかにした） / "perfect"（100点） / "appealOk"（再審請求を正しく見極めた）
+  function strs(a) { return Array.isArray(a) ? a.filter(function (x) { return typeof x === "string"; }) : []; }
+  function union(a, b) { var o = strs(a).slice(); strs(b).forEach(function (x) { if (o.indexOf(x) < 0) o.push(x); }); return o; }
+  function mergeRec(a, b) {
+    if (!a) return b; if (!b) return a;
+    var hi = (b.score || 0) > (a.score || 0) ? b : a;
+    return {
+      score: hi.score || 0, rank: String(hi.rank),
+      plays: Math.max(a.plays || 1, b.plays || 1),
+      ranks: union(union(a.ranks, [String(a.rank)]), union(b.ranks, [String(b.rank)])),
+      flags: union(a.flags, b.flags)
+    };
+  }
   function saveBest(id, rec) {
-    try {
-      var b = loadBest();
-      if (!b[id] || b[id].score < rec.score) { b[id] = rec; localStorage.setItem(STORE, JSON.stringify(b)); }
-    } catch (e) {}
+    var b = loadBest(), old = b[id];
+    var next = mergeRec(old, rec);
+    next.plays = (old ? old.plays || 1 : 0) + 1;
+    b[id] = next;
+    try { localStorage.setItem(STORE, JSON.stringify(b)); } catch (e) {}
+    memBest = b;
   }
 
   // ---- 事件の割り当て（全件を一巡するまで同じ事件は出ない） ----
@@ -354,7 +395,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   function loadState() { try { var x = JSON.parse(localStorage.getItem(STATE)); return x && x.screen ? x : null; } catch (e) { return null; } }
   function validState(x) {
     if (!x || !x.screen) return null;
-    if (x.screen === "title") return x;
+    if (x.screen === "title" || x.screen === "book") return x;
     var i = allIds().indexOf(x.cid);
     if (i < 0) return null;
     x.ci = i;
@@ -387,7 +428,9 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
       var best = loadBest(), changed = false;
       Object.keys(r.best || {}).forEach(function (id) {
         var x = r.best[id];
-        if (x && typeof x.score === "number" && (!best[id] || best[id].score < x.score)) { best[id] = { score: x.score, rank: String(x.rank) }; changed = true; }
+        if (!x || typeof x.score !== "number") return;
+        var m = mergeRec(best[id], { score: x.score, rank: String(x.rank), plays: typeof x.plays === "number" ? x.plays : 1, ranks: strs(x.ranks), flags: strs(x.flags) });
+        if (JSON.stringify(m) !== JSON.stringify(best[id])) { best[id] = m; changed = true; }
       });
       if (changed) { try { localStorage.setItem(STORE, JSON.stringify(best)); } catch (e) {} }
       if (r.guide && !guideSeen()) { try { localStorage.setItem(GUIDE_KEY, "1"); } catch (e) {} }
@@ -547,8 +590,16 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   function finish(r) {
     var c = cur();
     ensureDb();
+    var before = achieved();
+    var list = c.contradictions.concat(r.appeal === "accepted" ? c.retrial.contradictions : []);
+    var flags = [];
+    if (!r.instant && list.every(function (x) { return S.found.indexOf(cid(x)) >= 0; })) flags.push("full");
+    if (!r.instant && r.score >= 100) flags.push("perfect");
+    if (r.bonus) flags.push("appealOk");
+    saveBest(c.id, { score: r.score, rank: r.rank, ranks: [r.rank], flags: flags });
+    var after = achieved();
+    r.unlocked = ACH.filter(function (a) { return after[a.id] && !before[a.id]; }).map(function (a) { return a.id; });
     S.result = r;
-    saveBest(c.id, { score: r.score, rank: r.rank });
     markJudged(c.id);
     go("result");
   }
@@ -717,6 +768,88 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     toastTimer = setTimeout(function () { el.remove(); }, 2600);
   }
 
+  // ---- 実績 ----
+  function judgedList(best) { return CASES.filter(function (c) { return best[c.id]; }); }
+  function hasFlag(best, c, f) { return best[c.id] && strs(best[c.id].flags).indexOf(f) >= 0; }
+  function hadRank(best, c, rk) { var x = best[c.id]; return !!x && (x.rank === rk || strs(x.ranks).indexOf(rk) >= 0); }
+  function countIf(fn) { return CASES.filter(fn).length; }
+  var TRUTH = CASES.filter(function (c) { return !c.opinion; });
+  var OPINION = CASES.filter(function (c) { return c.opinion; });
+  var GENUINE = CASES.filter(function (c) { return c.retrial && c.retrial.genuine; });
+  var FRIVOLOUS = CASES.filter(function (c) { return c.retrial && !c.retrial.genuine; });
+  var TONES = CASES.map(function (c) { return c.tone; }).filter(function (t, i, a) { return a.indexOf(t) === i; });
+  // need: 達成に必要な数、have: 今の数（進み具合の表示用）。secret は達成するまで名前を伏せる
+  var ACH = [
+    { id: "first", mark: "初", name: "初公判", desc: "はじめて判決を言い渡す", need: 1, have: function (b) { return judgedList(b).length; } },
+    { id: "ten", mark: "十", name: "一人前の裁判長", desc: "10件の事件で判決を言い渡す", need: 10, have: function (b) { return judgedList(b).length; } },
+    { id: "all", mark: "全", name: "全件審理", desc: "すべての事件で判決を言い渡す", need: CASES.length, have: function (b) { return judgedList(b).length; } },
+    { id: "tones", mark: "幅", name: "何でも裁く", desc: "ギャグからシリアスまで、すべての雰囲気の事件を裁く", need: TONES.length,
+      have: function (b) { return TONES.filter(function (t) { return CASES.some(function (c) { return c.tone === t && b[c.id]; }); }).length; } },
+    { id: "s10", mark: "S", name: "名裁判長", desc: "ランクSを10件で取る", need: 10, have: function (b) { return countIf(function (c) { return hadRank(b, c, "S"); }); } },
+    { id: "sall", mark: "法", name: "法の番人", desc: "真相のある事件すべてでランクSを取る", need: TRUTH.length, have: function (b) { return TRUTH.filter(function (c) { return hadRank(b, c, "S"); }).length; } },
+    { id: "perfect", mark: "百", name: "満点判決", desc: "100点の判決を出す", need: 1, have: function (b) { return countIf(function (c) { return hasFlag(b, c, "perfect"); }); } },
+    { id: "full10", mark: "眼", name: "見逃さない目", desc: "事実をすべて明らかにした事件を10件つくる", need: 10, have: function (b) { return countIf(function (c) { return hasFlag(b, c, "full"); }); } },
+    { id: "nomiss", mark: "証", name: "完全審理", desc: "真相のある事件すべてで、事実をすべて明らかにする", need: TRUTH.length, have: function (b) { return TRUTH.filter(function (c) { return hasFlag(b, c, "full"); }).length; } },
+    { id: "donden", mark: "覆", name: "どんでん返し", desc: "本物の再審請求をすべて受け入れ、真相にたどり着く", need: GENUINE.length, have: function (b) { return GENUINE.filter(function (c) { return hasFlag(b, c, "appealOk"); }).length; } },
+    { id: "agaki", mark: "却", name: "悪あがきは通らない", desc: "根拠のない再審請求をすべて見抜いて棄却する", need: FRIVOLOUS.length, have: function (b) { return FRIVOLOUS.filter(function (c) { return hasFlag(b, c, "appealOk"); }).length; } },
+    { id: "opinion", mark: "民", name: "民の声", desc: "価値観の事件をすべて裁く", need: OPINION.length, have: function (b) { return OPINION.filter(function (c) { return b[c.id]; }).length; } },
+    { id: "instant", mark: "即", name: "それは彼氏が悪いね", desc: "即決が正解の事件を、即決で裁く", secret: true, need: 1, have: function (b) { return countIf(function (c) { return hadRank(b, c, "即決"); }); } },
+    { id: "rash", mark: "早", name: "早とちり", desc: "即決して、真相を見逃す", secret: true, need: 1, have: function (b) { return countIf(function (c) { return hadRank(b, c, "早計"); }); } },
+    { id: "wrongful", mark: "冤", name: "取り返しのつかない判決", desc: "本物の再審請求を棄却してしまう", secret: true, need: 1, have: function (b) { return countIf(function (c) { return hadRank(b, c, "冤罪"); }); } }
+  ];
+  function achieved(best) {
+    best = best || loadBest();
+    var o = {};
+    ACH.forEach(function (a) { o[a.id] = a.have(best) >= a.need; });
+    return o;
+  }
+  function achCount() { var o = achieved(); return ACH.filter(function (a) { return o[a.id]; }).length; }
+  function achById(id) { return ACH.filter(function (a) { return a.id === id; })[0]; }
+
+  function vBook() {
+    var best = loadBest(), tab = S.bookTab || "cases";
+    var done = judgedList(best).length;
+    var body;
+    if (tab === "cases") {
+      var ranks = { S: 0, A: 0, B: 0, C: 0 };
+      CASES.forEach(function (c) { var x = best[c.id]; if (x && ranks[x.rank] !== undefined) ranks[x.rank]++; });
+      body = '<div class="sheet" style="display:grid;gap:8px"><p style="margin:0">審理した事件 <b class="mono">' + done + " / " + CASES.length + "</b> 件</p>" +
+        '<div class="meter" role="img" aria-label="' + Math.round(100 * done / CASES.length) + '%"><span style="width:' + (100 * done / CASES.length) + '%"></span></div>' +
+        '<div class="rank-sum">' + Object.keys(ranks).map(function (k) { return "<span><b>" + k + "</b> " + ranks[k] + "件</span>"; }).join("") + "</div>" +
+        '<p class="progress" style="margin:0">審理した事件は、ここから何度でも審理し直せます。まだの事件は「開廷する」で割り当てられるまで伏せてあります。</p></div>' +
+        '<ul class="book-list">' + CASES.map(function (c, i) {
+          var x = best[c.id], no = "第" + (i + 1) + "号";
+          if (!x) return '<li class="book-item locked"><span class="bt">？？？</span><span class="bm"><span class="mono">' + no + '</span><span class="chip">' + c.tone + "</span></span></li>";
+          var f = strs(x.flags);
+          return '<li class="book-item"><span class="bt">' + c.title + '</span><span class="rank" aria-label="最高ランク ' + x.rank + '">' + x.rank + "</span>" +
+            '<span class="bm"><span class="mono">' + no + '</span><span class="chip">' + c.tone + '</span><span class="mono">最高 ' + x.score + "点</span><span>" + (x.plays || 1) + "回</span>" +
+            (f.indexOf("full") >= 0 ? '<span class="chip">事実すべて</span>' : "") + "</span>" +
+            '<button class="btn" data-act="start" data-i="' + i + '">もう一度審理する</button></li>';
+        }).join("") + "</ul>";
+    } else {
+      var got = achieved(best);
+      body = '<div class="sheet"><p style="margin:0">解除した実績 <b class="mono">' + achCount() + " / " + ACH.length + "</b></p></div>" +
+        '<div class="ach-list">' + ACH.map(function (a) {
+          var on = got[a.id], hide = a.secret && !on, n = Math.min(a.need, a.have(best));
+          return '<div class="ach' + (on ? "" : " off") + '"><span class="ic" aria-hidden="true">' + (hide ? "？" : a.mark) + "</span><span><b>" + (hide ? "？？？" : a.name) + "</b>" +
+            "<small>" + (hide ? "隠し実績。条件は解除するまでわかりません。" : a.desc) + "</small>" +
+            (!on && !hide && a.need > 1 ? '<span class="ach-n mono">' + n + " / " + a.need + "</span>" : "") + "</span></div>";
+        }).join("") + "</div>";
+    }
+    return '<div class="book-top"><h2>' + (tab === "cases" ? "事件図鑑" : "実績") + '</h2><button class="btn" data-act="title">戻る</button></div>' +
+      '<div class="tabs" role="tablist">' + [["cases", "事件図鑑"], ["ach", "実績"]].map(function (t) {
+        return '<button class="tab" role="tab" aria-selected="' + (tab === t[0]) + '" data-act="book" data-t="' + t[0] + '">' + t[1] + "</button>";
+      }).join("") + "</div>" + '<div class="panel">' + body + "</div>";
+  }
+
+  function vUnlocked(r) {
+    if (!r.unlocked || !r.unlocked.length) return "";
+    return '<div class="sheet unlocked"><span class="label">実績を解除しました</span><div class="ach-list" style="margin-top:8px">' +
+      r.unlocked.map(achById).filter(Boolean).map(function (a) {
+        return '<div class="ach"><span class="ic" aria-hidden="true">' + a.mark + "</span><span><b>" + a.name + "</b><small>" + a.desc + "</small></span></div>";
+      }).join("") + "</div></div>";
+  }
+
   // ---- 画面 ----
   function vTitle() {
     return '<section class="title-screen">' +
@@ -731,17 +864,13 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
       '<span class="progress">「価値観」の事件には正解がありません。ほかの裁判長たちの判決の平均が、その事件の答えになります。</span></div>' +
       '<button class="btn primary block" data-act="draw">開廷する</button>' +
       '<p class="progress" style="text-align:center;margin:-16px 0 0">担当する事件は、全' + CASES.length + '件の中からランダムに割り当てられます。</p>' +
-      record() + '</section>';
+      titleLinks() + '</section>';
   }
 
-  function record() {
-    var best = loadBest();
-    var done = CASES.filter(function (c) { return best[c.id]; });
-    if (!done.length) return "";
-    return '<div class="rules"><b>これまでの審理 <span class="mono">' + done.length + " / " + CASES.length + '</span>件</b>' +
-      '<ul class="record">' + done.map(function (c) {
-        return '<li><span>' + c.title + '</span><span class="rank">' + best[c.id].rank + "</span></li>";
-      }).join("") + "</ul></div>";
+  function titleLinks() {
+    var done = judgedList(loadBest()).length;
+    return '<div class="title-links"><button class="btn" data-act="book" data-t="cases">事件図鑑<small class="mono">' + done + " / " + CASES.length + "件</small></button>" +
+      '<button class="btn" data-act="book" data-t="ach">実績<small class="mono">' + achCount() + " / " + ACH.length + "</small></button></div>";
   }
 
   function head(c) {
@@ -928,6 +1057,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
       '<div class="sheet score"><span class="big">' + r.rank + "</span>" +
       (r.instant ? '<div class="line"><span>' + (r.wrongful ? "即決のまま再審請求を棄却しました" : r.score >= 100 ? (c.opinion ? "みんなの判決も彼氏10割でした" : "即決が正解の事件でした") : (c.opinion ? "みんなの判決とは違う即決でした" : "即決して、真相を見逃しました")) + "</span><span>" + r.score + "点</span></div>"
         : lines) + "</div>" +
+      vUnlocked(r) +
       '<div class="sheet"><span class="label">その後の二人</span><p class="epi" style="margin-top:4px">' + epi + "</p></div>" +
       '<div class="actions"><button class="btn primary block" data-act="draw">次の事件を担当する</button>' +
       '<button class="btn block" data-act="start" data-i="' + S.ci + '">この事件をもう一度審理する</button>' +
@@ -941,7 +1071,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   function render() {
     saveState();
     pushProgress();
-    var v = { title: vTitle, "case": vCase, verdict: vVerdict, result: vResult, tally: vTally, appeal: vAppeal }[S.screen];
+    var v = { title: vTitle, "case": vCase, verdict: vVerdict, result: vResult, tally: vTally, appeal: vAppeal, book: vBook }[S.screen];
     app.innerHTML = v();
   }
 
@@ -954,6 +1084,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     else if (a === "draw") drawNext();
     else if (a === "start") startCase(+el.dataset.i);
     else if (a === "tab") { S.tab = el.dataset.t; render(); }
+    else if (a === "book") { var first = S.screen !== "book"; S.bookTab = el.dataset.t; if (first) go("book"); else render(); }
     else if (a === "open-point") openPoint(el.dataset.s);
     else if (a === "point") doPoint(el.dataset.e, el.dataset.s);
     else if (a === "ev-open") openEvidence(el.dataset.e);
