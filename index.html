@@ -106,8 +106,13 @@ h1, h2, h3 { font-family: var(--f-display); text-wrap: balance; margin: 0; font-
 .ach small { display: block; color: var(--muted); font-size: 13px; line-height: 1.5; }
 .ach .ach-n { font-size: 12px; color: var(--muted); }
 .unlocked { border-color: var(--seal); }
-.title-links { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.title-links .btn { flex-direction: column; gap: 0; min-height: 64px; line-height: 1.3; }
+.link-card { display: grid; gap: 6px; }
+.link-card.locked { background: transparent; border-style: dashed; }
+.link-title { font-family: var(--f-display); font-size: 18px; }
+.link-cases { display: flex; gap: 6px; flex-wrap: wrap; }
+.unlocked .link-card { border-color: var(--line); }
+.title-links { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.title-links .btn { flex-direction: column; gap: 0; min-height: 64px; line-height: 1.3; padding: 0 8px; }
 .title-links small { font-weight: 400; color: var(--muted); font-size: 13px; }
 
 .chip { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 10px; border-radius: 999px; background: var(--soft); color: var(--muted); letter-spacing: .05em; }
@@ -335,6 +340,9 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 (function () {
   "use strict";
   var CASES = window.CASES || [];
+  var LINKS = (window.LINKS || []).filter(function (l) {
+    return l.cases.every(function (id) { return CASES.some(function (c) { return c.id === id; }); });
+  });
   var RATIOS = [100, 70, 50, 30, 0];
   var STORE = "kareshi-ga-warui-best";
   var DECK = "kareshi-ga-warui-deck";
@@ -590,15 +598,17 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   function finish(r) {
     var c = cur();
     ensureDb();
-    var before = achieved();
+    var before = achieved(), linksBefore = linksFound();
     var list = c.contradictions.concat(r.appeal === "accepted" ? c.retrial.contradictions : []);
     var flags = [];
     if (!r.instant && list.every(function (x) { return S.found.indexOf(cid(x)) >= 0; })) flags.push("full");
     if (!r.instant && r.score >= 100) flags.push("perfect");
     if (r.bonus) flags.push("appealOk");
+    flags.push("end-" + r.ending);
     saveBest(c.id, { score: r.score, rank: r.rank, ranks: [r.rank], flags: flags });
     var after = achieved();
     r.unlocked = ACH.filter(function (a) { return after[a.id] && !before[a.id]; }).map(function (a) { return a.id; });
+    r.links = linksFound().filter(function (id) { return linksBefore.indexOf(id) < 0; });
     S.result = r;
     markJudged(c.id);
     go("result");
@@ -778,6 +788,20 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   var GENUINE = CASES.filter(function (c) { return c.retrial && c.retrial.genuine; });
   var FRIVOLOUS = CASES.filter(function (c) { return c.retrial && !c.retrial.genuine; });
   var TONES = CASES.map(function (c) { return c.tone; }).filter(function (t, i, a) { return a.indexOf(t) === i; });
+  // 事件どうしのつながり（cases.js の LINKS）。関係する事件をすべて裁き、when があればその結末で終えたことがあると見つかる
+  function linkOpen(l, best) {
+    if (!l.cases.every(function (id) { return best[id]; })) return false;
+    if (!l.when) return true;
+    var x = best[l.when.case];
+    return !!x && l.when.ending.some(function (e) { return strs(x.flags).indexOf("end-" + e) >= 0; });
+  }
+  function linksFound(best) { best = best || loadBest(); return LINKS.filter(function (l) { return linkOpen(l, best); }).map(function (l) { return l.id; }); }
+  function caseNo(id) { var i = allIds().indexOf(id); return "第" + (i + 1) + "号 " + CASES[i].title; }
+  function linkCard(l) {
+    return '<div class="sheet link-card"><span class="label">つながり</span><b class="link-title">' + l.title + "</b>" +
+      '<div class="link-cases">' + l.cases.map(function (id) { return '<span class="chip">' + caseNo(id) + "</span>"; }).join("") + "</div>" +
+      '<p style="margin:0">' + l.text + "</p></div>";
+  }
   // need: 達成に必要な数、have: 今の数（進み具合の表示用）。secret は達成するまで名前を伏せる
   var ACH = [
     { id: "first", mark: "初", name: "初公判", desc: "はじめて判決を言い渡す", need: 1, have: function (b) { return judgedList(b).length; } },
@@ -793,6 +817,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     { id: "donden", mark: "覆", name: "どんでん返し", desc: "本物の再審請求をすべて受け入れ、真相にたどり着く", need: GENUINE.length, have: function (b) { return GENUINE.filter(function (c) { return hasFlag(b, c, "appealOk"); }).length; } },
     { id: "agaki", mark: "却", name: "悪あがきは通らない", desc: "根拠のない再審請求をすべて見抜いて棄却する", need: FRIVOLOUS.length, have: function (b) { return FRIVOLOUS.filter(function (c) { return hasFlag(b, c, "appealOk"); }).length; } },
     { id: "opinion", mark: "民", name: "民の声", desc: "価値観の事件をすべて裁く", need: OPINION.length, have: function (b) { return OPINION.filter(function (c) { return b[c.id]; }).length; } },
+    { id: "links", mark: "縁", name: "相関図", desc: "事件どうしのつながりを、すべて見つける", need: LINKS.length, have: function (b) { return linksFound(b).length; } },
     { id: "instant", mark: "即", name: "それは彼氏が悪いね", desc: "即決が正解の事件を、即決で裁く", secret: true, need: 1, have: function (b) { return countIf(function (c) { return hadRank(b, c, "即決"); }); } },
     { id: "rash", mark: "早", name: "早とちり", desc: "即決して、真相を見逃す", secret: true, need: 1, have: function (b) { return countIf(function (c) { return hadRank(b, c, "早計"); }); } },
     { id: "wrongful", mark: "冤", name: "取り返しのつかない判決", desc: "本物の再審請求を棄却してしまう", secret: true, need: 1, have: function (b) { return countIf(function (c) { return hadRank(b, c, "冤罪"); }); } }
@@ -826,6 +851,16 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
             (f.indexOf("full") >= 0 ? '<span class="chip">事実すべて</span>' : "") + "</span>" +
             '<button class="btn" data-act="start" data-i="' + i + '">もう一度審理する</button></li>';
         }).join("") + "</ul>";
+    } else if (tab === "links") {
+      var found = linksFound(best);
+      var hidden = LINKS.filter(function (l) { return found.indexOf(l.id) < 0; });
+      body = '<div class="sheet"><p style="margin:0">見つけたつながり <b class="mono">' + found.length + " / " + LINKS.length + "</b></p>" +
+        '<p class="progress" style="margin:4px 0 0">別々の事件の人たちが、どこかでつながっていることがあります。関係する事件をすべて裁くと、ここに種明かしが出ます。</p></div>' +
+        LINKS.filter(function (l) { return found.indexOf(l.id) >= 0; }).map(linkCard).join("") +
+        hidden.map(function (l) {
+          return '<div class="sheet link-card locked"><b class="link-title">？？？</b><p class="progress" style="margin:0">' +
+            (l.when ? "ある事件を、ある結末で終えたときにだけ見つかるつながり。" : "まだ裁いていない事件の中に、手がかりがあります。") + "</p></div>";
+        }).join("");
     } else {
       var got = achieved(best);
       body = '<div class="sheet"><p style="margin:0">解除した実績 <b class="mono">' + achCount() + " / " + ACH.length + "</b></p></div>" +
@@ -836,15 +871,17 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
             (!on && !hide && a.need > 1 ? '<span class="ach-n mono">' + n + " / " + a.need + "</span>" : "") + "</span></div>";
         }).join("") + "</div>";
     }
-    return '<div class="book-top"><h2>' + (tab === "cases" ? "事件図鑑" : "実績") + '</h2><button class="btn" data-act="title">戻る</button></div>' +
-      '<div class="tabs" role="tablist">' + [["cases", "事件図鑑"], ["ach", "実績"]].map(function (t) {
+    return '<div class="book-top"><h2>' + { cases: "事件図鑑", links: "つながり", ach: "実績" }[tab] + '</h2><button class="btn" data-act="title">戻る</button></div>' +
+      '<div class="tabs" role="tablist">' + [["cases", "事件図鑑"], ["links", "つながり"], ["ach", "実績"]].map(function (t) {
         return '<button class="tab" role="tab" aria-selected="' + (tab === t[0]) + '" data-act="book" data-t="' + t[0] + '">' + t[1] + "</button>";
       }).join("") + "</div>" + '<div class="panel">' + body + "</div>";
   }
 
   function vUnlocked(r) {
-    if (!r.unlocked || !r.unlocked.length) return "";
-    return '<div class="sheet unlocked"><span class="label">実績を解除しました</span><div class="ach-list" style="margin-top:8px">' +
+    var links = (r.links || []).map(function (id) { return LINKS.filter(function (l) { return l.id === id; })[0]; }).filter(Boolean);
+    var out = links.length ? '<div class="sheet unlocked"><span class="label">つながりを見つけました</span><div style="display:grid;gap:8px;margin-top:8px">' + links.map(linkCard).join("") + "</div></div>" : "";
+    if (!r.unlocked || !r.unlocked.length) return out;
+    return out + '<div class="sheet unlocked"><span class="label">実績を解除しました</span><div class="ach-list" style="margin-top:8px">' +
       r.unlocked.map(achById).filter(Boolean).map(function (a) {
         return '<div class="ach"><span class="ic" aria-hidden="true">' + a.mark + "</span><span><b>" + a.name + "</b><small>" + a.desc + "</small></span></div>";
       }).join("") + "</div></div>";
@@ -870,6 +907,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   function titleLinks() {
     var done = judgedList(loadBest()).length;
     return '<div class="title-links"><button class="btn" data-act="book" data-t="cases">事件図鑑<small class="mono">' + done + " / " + CASES.length + "件</small></button>" +
+      '<button class="btn" data-act="book" data-t="links">つながり<small class="mono">' + linksFound().length + " / " + LINKS.length + "</small></button>" +
       '<button class="btn" data-act="book" data-t="ach">実績<small class="mono">' + achCount() + " / " + ACH.length + "</small></button></div>";
   }
 
