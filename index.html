@@ -106,6 +106,7 @@ h1, h2, h3 { font-family: var(--f-display); text-wrap: balance; margin: 0; font-
 .ach small { display: block; color: var(--muted); font-size: 13px; line-height: 1.5; }
 .ach .ach-n { font-size: 12px; color: var(--muted); }
 .unlocked { border-color: var(--seal); }
+.share-text { width: 100%; font: inherit; font-size: 15px; line-height: 1.6; color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 12px; resize: none; }
 .link-card { display: grid; gap: 6px; }
 .link-card.locked { background: transparent; border-style: dashed; }
 .link-title { font-family: var(--f-display); font-size: 18px; }
@@ -863,7 +864,8 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
       body = '<div class="sheet" style="display:grid;gap:8px"><p style="margin:0">審理した事件 <b class="mono">' + done + " / " + CASES.length + "</b> 件</p>" +
         '<div class="meter" role="img" aria-label="' + Math.round(100 * done / CASES.length) + '%"><span style="width:' + (100 * done / CASES.length) + '%"></span></div>' +
         '<div class="rank-sum">' + Object.keys(ranks).map(function (k) { return "<span><b>" + k + "</b> " + ranks[k] + "件</span>"; }).join("") + "</div>" +
-        '<p class="progress" style="margin:0">審理した事件は、ここから何度でも審理し直せます。まだの事件は「開廷する」で割り当てられるまで伏せてあります。</p></div>' +
+        '<p class="progress" style="margin:0">審理した事件は、ここから何度でも審理し直せます。まだの事件は「開廷する」で割り当てられるまで伏せてあります。</p>' +
+        (done ? '<button class="btn block" data-act="share-record">記録をシェアする</button>' : "") + "</div>" +
         '<ul class="book-list">' + CASES.map(function (c, i) {
           var x = best[c.id], no = "第" + (i + 1) + "号";
           if (!x) return '<li class="book-item locked"><span class="bt">？？？</span><span class="bm"><span class="mono">' + no + '</span><span class="chip">' + c.tone + "</span></span></li>";
@@ -1095,6 +1097,48 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
         missed.map(function (x) { return '<div class="fact sheet"><p>' + x.fact + "</p></div>"; }).join("") + "</div></details>" : "") + "</div>";
   }
 
+  // ---- シェア（ネタバレになる割合・理由・真相は入れない） ----
+  var SHARE_URL = "https://claude.ai/artifact/5nfaa2cAfbR65j4Zm3Wkxn";
+  function shareUrl() {
+    return /^https?:$/.test(location.protocol) && window.top === window && !/claude/.test(location.hostname) ? location.origin + location.pathname : SHARE_URL;
+  }
+  function resultShareText() {
+    var c = cur(), r = S.result;
+    var list = c.contradictions.concat(r.appeal === "accepted" ? c.retrial.contradictions : []);
+    var got = list.filter(function (x) { return S.found.indexOf(cid(x)) >= 0; }).length;
+    var dots = list.map(function (x) { return S.found.indexOf(cid(x)) >= 0 ? "●" : "○"; }).join("");
+    var lines = ["『それは彼氏が悪いね』で裁判長をやりました", c.no + "　" + c.title];
+    lines.push("ランク " + r.rank + "（" + r.score + "点）");
+    if (!r.instant) lines.push("明らかにした事実 " + dots + " " + got + "/" + list.length);
+    else lines.push("即決しました");
+    if (r.appeal) lines.push(r.bonus ? "再審請求を見極めた" : "再審請求に振り回された");
+    if (c.opinion) lines.push("正解のない事件。みんなの判決と比べられます");
+    return lines.join("\n") + "\n" + shareUrl();
+  }
+  function recordShareText() {
+    var best = loadBest(), ranks = { S: 0, A: 0, B: 0, C: 0 };
+    CASES.forEach(function (c) { var x = best[c.id]; if (x && ranks[x.rank] !== undefined) ranks[x.rank]++; });
+    return ["『それは彼氏が悪いね』裁判長の記録", "審理した事件 " + judgedList(best).length + "/" + CASES.length + "件",
+      "S " + ranks.S + "　A " + ranks.A + "　B " + ranks.B + "　C " + ranks.C,
+      "つながり " + linksFound(best).length + "/" + LINKS.length + "　実績 " + achCount() + "/" + ACH.length].join("\n") + "\n" + shareUrl();
+  }
+  function share(text) {
+    var done = function () { toast("コピーしました。貼りつけて送れます"); };
+    var manual = function () {
+      modal("シェア", '<span class="label">シェア</span><h3>この文章をコピーしてください</h3>' +
+        '<textarea class="share-text" readonly rows="7" aria-label="シェアする文章">' + text.replace(/&/g, "&amp;").replace(/</g, "&lt;") + "</textarea>" +
+        '<button class="btn block" data-act="close">閉じる</button>');
+      var t = layer.querySelector("textarea"); if (t) { t.focus(); t.select(); }
+    };
+    var copy = function () {
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, manual);
+      else manual();
+    };
+    if (navigator.share) {
+      navigator.share({ text: text }).catch(function (e) { if (!e || e.name !== "AbortError") copy(); });
+    } else copy();
+  }
+
   function vResult() {
     var c = cur(), r = S.result;
     var reasonText = r.instant ? "それは彼氏が悪いね。" : reasonOf(r.appeal === "rejected" ? c.reasons : finalReasons(c, r), r.reason) + "と認められる。";
@@ -1120,6 +1164,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
       vUnlocked(r) +
       '<div class="sheet"><span class="label">その後の二人</span><p class="epi" style="margin-top:4px">' + epi + "</p></div>" +
       '<div class="actions"><button class="btn primary block" data-act="draw">次の事件を担当する</button>' +
+      '<button class="btn block" data-act="share-result">結果をシェアする（真相は伏せます）</button>' +
       '<button class="btn block" data-act="start" data-i="' + S.ci + '">この事件をもう一度審理する</button>' +
       '<button class="btn block" data-act="title">法廷を出る</button></div></div>';
   }
@@ -1160,6 +1205,8 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     else if (a === "sentence") judge(false);
     else if (a === "appeal-accept") retrialStart();
     else if (a === "appeal-reject") settle(S.first, "rejected");
+    else if (a === "share-result") share(resultShareText());
+    else if (a === "share-record") share(recordShareText());
   });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeLayer(); });
 
