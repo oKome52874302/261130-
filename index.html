@@ -259,6 +259,9 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .say-act { display: flex; gap: 8px; align-items: center; }
 .mini { color: var(--ink); min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--ink); background: transparent; font-size: 13px; font-weight: 700; }
 .tag-ok { font-size: 12px; font-weight: 700; color: var(--ok); }
+.tag-hint { font-size: 12px; font-weight: 700; color: var(--seal); border: 1px solid var(--seal); border-radius: 999px; padding: 0 8px; }
+.progress-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.progress-row .progress { margin: 0; }
 .tag-back { font-size: 12px; font-weight: 700; color: var(--boy); }
 .missed summary { cursor: pointer; font-weight: 700; font-size: 14px; min-height: 44px; display: flex; align-items: center; }
 .missed-list { display: grid; gap: 8px; }
@@ -420,6 +423,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     x.ci = i;
     if (x.screen === "tally") x.screen = "verdict";
     if (!x.backed) x.backed = [];
+    if (!x.hints) { x.hints = {}; x.hintUsed = 0; }
     return x;
   }
   var P = { ref: null, last: "", timer: null, busy: Promise.resolve() };
@@ -506,7 +510,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   }
 
   function startCase(i) {
-    S.ci = i; S.tab = "summary"; S.found = []; S.misses = 0; S.ratio = null; S.reason = null; S.result = null;
+    S.ci = i; S.tab = "summary"; S.found = []; S.misses = 0; S.hints = {}; S.hintUsed = 0; S.ratio = null; S.reason = null; S.result = null;
     S.seen = cur().evidence.filter(evUnlocked).map(function (e) { return e.id; });
     S.order = shuffle(cur().reasons.map(function (x) { return x.id; }));
     S.stage = 1; S.first = null; S.backed = []; S.cid = cur().id;
@@ -664,16 +668,73 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
       var reasonPts = reasonOk ? 40 : 0;
       var factPts = Math.round(20 * S.found.length / total);
       var penalty = S.misses * 5;
-      var score = Math.max(0, Math.min(100, ratioPts + reasonPts + factPts - penalty + bonus));
+      var hintPen = (S.hintUsed || 0) * HINT_COST;
+      var score = Math.max(0, Math.min(100, ratioPts + reasonPts + factPts - penalty - hintPen + bonus));
       r = {
         instant: false, ratio: v.ratio, reason: v.reason, score: score, bonus: bonus,
         rank: score >= 90 ? "S" : score >= 70 ? "A" : score >= 50 ? "B" : "C",
-        ratioPts: ratioPts, reasonPts: reasonPts, factPts: factPts, penalty: penalty,
+        ratioPts: ratioPts, reasonPts: reasonPts, factPts: factPts, penalty: penalty, hintPen: hintPen,
         ending: (diff === 0 && reasonPts) ? "perfect" : (diff === 0 || reasonPts) ? "good" : "bad"
       };
     }
     r.target = target;
     return r;
+  }
+
+  // ---- ヒント ----
+  // まだ見つけていない食い違いのうち、今ある証言・証拠で指摘できるものを1つずつ教える。
+  // 1段階目は怪しい証言、同じ食い違いにもう一度使うと見比べる証拠まで教える。1回ごとに HINT_COST 点減点
+  var HINT_COST = 5;
+  function hintKey(x) { return cid(x); }
+  function hintTarget() {
+    var H = S.hints || {};
+    var avail = contras().filter(function (x) {
+      if (S.found.indexOf(cid(x)) >= 0) return false;
+      var e = evAll().filter(function (y) { return y.id === x.e; })[0];
+      return e && evUnlocked(e) && stmtById(x.s);
+    });
+    var deepen = avail.filter(function (x) { return H[hintKey(x)] === 1; })[0];
+    if (deepen) return { x: deepen, level: 2 };
+    var fresh = avail.filter(function (x) { return !H[hintKey(x)]; });
+    if (fresh.length) return { x: fresh[0], level: 1 };
+    return avail.length ? { none: "shown" } : { none: "empty" };
+  }
+  function hintedStmt(sid) {
+    var H = S.hints || {};
+    return contras().some(function (x) { return x.s === sid && H[hintKey(x)] && S.found.indexOf(cid(x)) < 0; });
+  }
+  function hintedEv(eid) {
+    var H = S.hints || {};
+    return contras().some(function (x) { return x.e === eid && H[hintKey(x)] === 2 && S.found.indexOf(cid(x)) < 0; });
+  }
+  function openHint() {
+    var t = hintTarget();
+    if (t.none) {
+      modal("ヒント", '<span class="label">ヒント</span><h3>' + (t.none === "shown" ? "出せるヒントは出しきりました" : "いま出せるヒントはありません") + "</h3>" +
+        "<p>" + (t.none === "shown" ? "「ヒント」の印がついた証言と証拠を見比べて、指摘してみてください。" : "今の証言と証拠からは、これ以上手がかりを示せません。判決を考えてもよさそうです。") + "</p>" +
+        '<button class="btn block" data-act="close">審理に戻る</button>');
+      return;
+    }
+    modal("ヒント", '<span class="label">ヒント</span><h3>ヒントを使いますか？</h3>' +
+      "<p>" + (t.level === 1 ? "食い違いのある証言を1つ教えます。" : "前のヒントの証言と見比べるべき証拠を教えます。") + "</p>" +
+      '<p class="progress">使うたびに ' + HINT_COST + "点減点されます。これまでに使ったヒント：" + (S.hintUsed || 0) + "回</p>" +
+      '<button class="btn primary block" data-act="hint-use">ヒントを使う（−' + HINT_COST + "点）</button>" +
+      '<button class="btn block" data-act="close">やめておく</button>');
+  }
+  function useHint() {
+    var t = hintTarget();
+    if (t.none) { openHint(); return; }
+    if (!S.hints) S.hints = {};
+    S.hints[hintKey(t.x)] = t.level;
+    S.hintUsed = (S.hintUsed || 0) + 1;
+    var st = stmtById(t.x.s), ev = evAll().filter(function (y) { return y.id === t.x.e; })[0];
+    render();
+    modal("ヒント", '<span class="label">ヒント（' + t.level + "段階目）</span>" +
+      (t.level === 1
+        ? "<h3>この証言が怪しい</h3>" + sayHtml(st) + "<p>この発言と食い違う証拠が、どこかにあります。</p>"
+        : "<h3>この二つを見比べる</h3>" + sayHtml(st) + '<p class="progress">と</p><div class="sheet"><b>' + ev.name + "</b><p style=\"margin:4px 0 0\">" + ev.desc + "</p></div>") +
+      '<button class="btn primary block" data-act="open-point" data-s="' + st.id + '">この証言を指摘する</button>' +
+      '<button class="btn block" data-act="close">審理に戻る</button>');
   }
 
   // ---- 指摘 ----
@@ -709,7 +770,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
       '<div class="pick-list">' + evs.map(function (e) {
         var done = S.found.indexOf(e.id + "-" + sid) >= 0, backed = S.backed.indexOf(e.id + "-" + sid) >= 0;
         return '<button class="pick" data-act="point" data-e="' + e.id + '" data-s="' + sid + '"' + (done || backed ? " disabled" : "") + '>' +
-          '<span class="thumb">' + art(e) + '</span><span class="pick-text"><b>' + e.name + (done ? "（指摘済み）" : backed ? "（裏付けあり）" : "") + "</b><small>" + e.desc + "</small></span></button>";
+          '<span class="thumb">' + art(e) + '</span><span class="pick-text"><b>' + e.name + (done ? "（指摘済み）" : backed ? "（裏付けあり）" : "") + (!done && (S.hints || {})[e.id + "-" + sid] === 2 ? ' <span class="tag-hint">ヒント</span>' : "") + "</b><small>" + e.desc + "</small></span></button>";
       }).join("") + "</div>" +
       '<button class="btn block" data-act="close">やめる</button>');
   }
@@ -742,7 +803,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     { t: "証言と証拠を見比べる", d: "「証言」は二人の発言、「証拠」は集まった資料です。証拠のカードは押すと拡大できます。",
       demo: '<div class="demo-row"><div class="say boy small"><span class="av boy">彼</span><div class="say-body"><div class="say-bubble">ずっと家にいた</div></div></div>' +
         '<div class="demo-card"><span>ICカード履歴</span><small>18:05 病院前</small></div></div>' },
-    { t: "食い違いを指摘する", d: "証言の「指摘する」から、その発言と合わない証拠を選びます。当たれば新しい事実がわかります。外すと5点減点です。",
+    { t: "食い違いを指摘する", d: "証言の「指摘する」から、その発言と合わない証拠を選びます。当たれば新しい事実がわかります。外すと5点減点です。詰まったら「ヒント」で怪しい証言を教えてもらえます（1回5点減点）。",
       demo: '<div class="demo-row"><div class="demo-card"><span>ICカード履歴</span><small>18:05 病院前</small></div><span class="demo-arrow" aria-hidden="true">→</span>' +
         '<div class="demo-fact">家にはいなかった</div></div>' },
     { t: "判決を言い渡す", d: "責任の割合と理由を選んで判決を出します。下の「それは彼氏が悪いね」で即決もできますが、正しいとは限りません。",
@@ -965,14 +1026,14 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
         return '<div class="say ' + s.who + '"><span class="av ' + s.who + '" aria-hidden="true">' + nameOf(s.who).charAt(0) + "</span>" +
           '<div class="say-body"><span class="who">' + nameOf(s.who) + "（" + roleOf(s.who) + "）" + (isNew ? '<span class="new">NEW</span>' : "") + "</span>" +
           '<div class="say-bubble">' + s.text + "</div>" +
-          '<div class="say-act">' + (hits ? '<span class="tag-ok">食い違い ' + hits + "</span>" : "") + (backs ? '<span class="tag-back">裏付けあり</span>' : "") +
+          '<div class="say-act">' + (hintedStmt(s.id) ? '<span class="tag-hint">ヒント</span>' : "") + (hits ? '<span class="tag-ok">食い違い ' + hits + "</span>" : "") + (backs ? '<span class="tag-back">裏付けあり</span>' : "") +
           '<button class="mini" data-act="open-point" data-s="' + s.id + '">指摘する</button></div></div></div>';
       }).join("") + "</div>";
     } else if (S.tab === "ev") {
       body = '<p class="hint">カードを押すと拡大します。拡大した画面から、そのまま証言を指摘することもできます。</p><div class="ev-grid">' + evs.map(function (e) {
         var isNew = S.seen.indexOf(e.id) < 0;
         return '<button class="ev-card" data-act="ev-open" data-e="' + e.id + '"><span class="ev-thumb">' + art(e) + "</span>" +
-          '<span class="ev-meta"><span class="chip">' + artLabel(e) + "</span>" + (isNew ? '<span class="new">NEW</span>' : "") + "</span>" +
+          '<span class="ev-meta"><span class="chip">' + artLabel(e) + "</span>" + (isNew ? '<span class="new">NEW</span>' : "") + (hintedEv(e.id) ? '<span class="tag-hint">ヒント</span>' : "") + "</span>" +
           '<span class="ev-name">' + e.name + "</span></button>";
       }).join("") + "</div>";
       evs.forEach(function (e) { if (S.seen.indexOf(e.id) < 0) S.seen.push(e.id); });
@@ -986,7 +1047,8 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
         var dot = t[0] === "ev" && newEv && S.tab !== "ev";
         return '<button class="tab" role="tab" aria-selected="' + (S.tab === t[0]) + '" data-act="tab" data-t="' + t[0] + '">' + t[1] + (dot ? '<span class="dot" aria-label="新しい証拠"></span>' : "") + "</button>";
       }).join("") + "</div>" +
-      '<p class="progress">判明した事実 <b class="mono">' + S.found.length + "</b>件" + (S.misses ? "　的外れな指摘 " + S.misses + "回" : "") + "</p>" +
+      '<div class="progress-row"><p class="progress">判明した事実 <b class="mono">' + S.found.length + "</b>件" + (S.misses ? "　的外れな指摘 " + S.misses + "回" : "") + (S.hintUsed ? "　ヒント " + S.hintUsed + "回" : "") + "</p>" +
+      '<button class="mini" data-act="hint" aria-label="ヒントを見る（1回' + HINT_COST + '点減点）">ヒント</button></div>' +
       '<div class="panel">' + body + "</div>" +
       '<p><button class="link" data-act="title">法廷を出る</button></p>' +
       '<div class="bar"><div class="bar-inner">' +
@@ -1114,7 +1176,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     var dots = list.map(function (x) { return S.found.indexOf(cid(x)) >= 0 ? "●" : "○"; }).join("");
     var lines = ["『それは彼氏が悪いね』で裁判長をやりました", c.no + "　" + c.title];
     lines.push("ランク " + r.rank + "（" + r.score + "点）");
-    if (!r.instant) lines.push("明らかにした事実 " + dots + " " + got + "/" + list.length);
+    if (!r.instant) lines.push("明らかにした事実 " + dots + " " + got + "/" + list.length + (r.hintPen ? "（ヒント " + r.hintPen / HINT_COST + "回）" : ""));
     else lines.push("即決しました");
     if (r.appeal) lines.push(r.bonus ? "再審請求を見極めた" : "再審請求に振り回された");
     if (c.opinion) lines.push("正解のない事件。みんなの判決と比べられます");
@@ -1155,6 +1217,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
       '<div class="line"><span>判決の理由</span><span>' + r.reasonPts + " / 40</span></div>" +
       '<div class="line"><span>判明した事実</span><span>' + r.factPts + " / 20</span></div>" +
       '<div class="line"><span>的外れな指摘</span><span>−' + r.penalty + "</span></div>" +
+      (r.hintPen ? '<div class="line"><span>ヒント（' + r.hintPen / HINT_COST + '回）</span><span>−' + r.hintPen + "</span></div>" : "") +
       (r.bonus ? '<div class="line"><span>再審請求の見極め</span><span>+' + r.bonus + "</span></div>" : "");
     return '<div class="panel">' +
       '<article class="judgment" aria-label="判決書"><div class="doc-title">' + (r.appeal === "accepted" ? "再審判決" : "判決") + "</div>" +
@@ -1211,6 +1274,8 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     else if (a === "appeal-accept") retrialStart();
     else if (a === "appeal-reject") settle(S.first, "rejected");
     else if (a === "share-result") share(resultShareText());
+    else if (a === "hint") openHint();
+    else if (a === "hint-use") useHint();
     else if (a === "share-record") share(recordShareText());
   });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeLayer(); });
