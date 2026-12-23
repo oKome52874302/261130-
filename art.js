@@ -1,6 +1,6 @@
 // 証拠のビジュアル。証拠の名前と説明文から種類を判定し、LINE画面・写真・レシート・書類・アプリ画面のモックを描く。
 // 事件データに art: "chat" | "photo" | "receipt" | "doc" | "app" を書けば種類を上書きできる。
-// 写真の絵柄は art_pic: "ring" | "xray" | "cake" | "kitchen" | "cup" | "bag" | "room" | "ticket" | "people" | "bed" | "scene" で上書きできる。
+// 写真の絵柄は art_pic: "ring" | "xray" | "cake" | "kitchen" | "cup" | "bag" | "room" | "ticket" | "people" | "bed" | "box" | "pill" | "scene" で上書きできる。
 (function () {
   "use strict";
 
@@ -66,6 +66,10 @@
       '<circle cx="40" cy="16" r="5" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M31 38c0-9 18-9 18 0" fill="none" stroke="currentColor" stroke-width="2.5"/>',
     bed: '<rect x="8" y="28" width="48" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2.5"/><rect x="10" y="20" width="14" height="8" rx="3" fill="none" stroke="currentColor" stroke-width="2"/>' +
       '<circle cx="17" cy="16" r="5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15 16h1.5M18.5 16h1.5" stroke="currentColor" stroke-width="1.5"/><rect x="40" y="22" width="8" height="5" fill="var(--boy)"/>',
+    box: '<path d="M14 18h36v22H14z" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M14 18l4-6h28l4 6" fill="none" stroke="currentColor" stroke-width="2"/>' +
+      '<rect x="24" y="24" width="16" height="8" rx="1.5" fill="var(--boy)" opacity=".85"/><path d="M27 28h10" stroke="#fff" stroke-width="1.4"/>',
+    pill: '<path d="M6 38h52" stroke="currentColor" stroke-width="2"/><ellipse cx="22" cy="34" rx="5" ry="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M17 34h10" stroke="currentColor" stroke-width="1.2"/>' +
+      '<ellipse cx="33" cy="35" rx="5" ry="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M42 36l10-8 3 3-10 7z" fill="none" stroke="var(--seal)" stroke-width="2"/>',
     scene: '<path d="M4 40l16-18 10 10 8-8 22 16z" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="46" cy="13" r="5" fill="none" stroke="var(--seal)" stroke-width="2.5"/>'
   };
   function picOf(e) {
@@ -80,6 +84,8 @@
     if (/模様替え|デスク/.test(t)) return "room";
     if (/優待券|台紙/.test(t)) return "ticket";
     if (/社員証|寝顔|枕/.test(t)) return "bed";
+    if (/錠剤|薬/.test(t)) return "pill";
+    if (/箱/.test(t)) return "box";
     if (/腕を組|三人|集合|後ろ姿/.test(t)) return "people";
     return "scene";
   }

@@ -396,6 +396,11 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     try { var raw = localStorage.getItem(DECK); if (raw) d = JSON.parse(raw); } catch (e) {}
     var ids = allIds();
     d = (d || []).filter(function (id) { return ids.indexOf(id) >= 0; });
+    // 事件が追加されたら、まだ一度も裁いていない新しい事件を今の山札に混ぜる
+    if (d.length) {
+      var best = loadBest();
+      ids.forEach(function (id) { if (!best[id] && d.indexOf(id) < 0 && !(S && S.cid === id && S.screen !== "title")) d.push(id); });
+    }
     return d.length ? d : ids;
   }
   function saveDeck(d) { memDeck = d; try { localStorage.setItem(DECK, JSON.stringify(d)); } catch (e) {} }
